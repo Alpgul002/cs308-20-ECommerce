@@ -411,6 +411,10 @@ export default function App() {
         onBack={() => {
           if (resumeCheckout.current) setCartOpen(true);
           resumeCheckout.current = false;
+          if (profileOpen) {
+            setProfileOpen(false);
+            refreshCart();
+          }
           setLoginOpen(false);
         }}
         onSubmit={async ({ email, password }) => {
@@ -510,7 +514,21 @@ export default function App() {
     );
   }
   if (profileOpen && user) {
-    return <ProfilePage user={user} onBack={() => setProfileOpen(false)} onLogout={handleLogout} />;
+    return (
+      <ProfilePage
+        user={user}
+        onBack={() => setProfileOpen(false)}
+        onLogout={handleLogout}
+        onSignIn={() => {
+          setUser(null);
+          setCheckoutDraft(null);
+          setCartNotice("");
+          setCart([]);
+          invalidateQuote();
+          setLoginOpen(true);
+        }}
+      />
+    );
   }
   if (details) {
     return (
