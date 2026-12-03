@@ -10,6 +10,8 @@ import ProductDetailsPage from "./ProductDetailsPage.jsx";
 import LoginPage from "./LoginPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
+import OrderConfirmationPage from "./OrderConfirmationPage.jsx";
+import PaymentPage from "./PaymentPage.jsx";
 import { fetchJson, sendJson } from "./api.js";
 import {
   STORAGE_KEY, addItem, countItems, formatPrice, normalizeCart,
@@ -221,6 +223,8 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutDraft, setCheckoutDraft] = useState(null);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [cartNotice, setCartNotice] = useState("");
   const [user, setUser] = useState(null);
   const [toast, setToast] = useState("");
@@ -451,6 +455,38 @@ export default function App() {
       />
     );
   }
+  if (confirmedOrder) {
+    return <OrderConfirmationPage order={confirmedOrder} onDone={() => setConfirmedOrder(null)} />;
+  }
+  if (paymentOpen && checkoutDraft && user) {
+    return (
+      <PaymentPage
+        draft={checkoutDraft}
+        onBack={() => {
+          setPaymentOpen(false);
+          setCheckoutOpen(true);
+        }}
+        onCancel={() => {
+          setPaymentOpen(false);
+          setCartOpen(true);
+          refreshCart();
+        }}
+        onSignIn={() => {
+          setPaymentOpen(false);
+          setUser(null);
+          resumeCheckout.current = true;
+          setLoginOpen(true);
+        }}
+        onSuccess={(order) => {
+          setPaymentOpen(false);
+          setCheckoutDraft(null);
+          setConfirmedOrder(order);
+          setRetry((current) => current + 1);
+          refreshCart();
+        }}
+      />
+    );
+  }
   if (checkoutOpen && user) {
     return (
       <CheckoutPage
@@ -468,9 +504,7 @@ export default function App() {
           setCheckoutDraft(draft);
           setCartNotice("");
           setCheckoutOpen(false);
-          setToast(
-            "Delivery information saved. Payment will continue in SCRUM-17."
-          );
+          setPaymentOpen(true);
         }}
       />
     );

@@ -792,11 +792,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   font-weight: 650;
 }
 
-.checkout-field textarea {
+.checkout-field :is(textarea, input, select) {
   width: 100%;
-  min-height: 110px;
   padding: 12px;
-  resize: vertical;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: #fbfaff;
@@ -806,7 +804,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   line-height: 1.5;
 }
 
-.checkout-field textarea:focus-visible {
+.checkout-field textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.checkout-field :is(textarea, input, select):focus-visible {
   outline: 2px solid var(--purple);
   outline-offset: 2px;
 }
@@ -858,7 +861,32 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .checkout-state--error p { margin: 0 0 14px; }
-.checkout-field textarea[aria-invalid="true"] { border-color: #a52a37; }
+.checkout-field [aria-invalid="true"] { border-color: #a52a37; }
+
+.payment-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.payment-fields .checkout-error { margin: -8px 0 0; }
+
+.payment-expiry {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.checkout-address {
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.payment-cancel { margin-top: 10px; }
 
 .cart-adjustment {
   margin: 0 0 18px;
