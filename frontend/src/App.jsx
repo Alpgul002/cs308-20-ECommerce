@@ -9,7 +9,11 @@ import ProductArt from "./ProductArt.jsx";
 import ConnectedProductPage from "./ConnectedProductPage.jsx";
 import Scrum12Scope from "./Scrum12Scope.jsx";
 import LoginPage from "./LoginPage.jsx";
+import RegistrationPage from "./RegistrationPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
+import CheckoutPage from "./CheckoutPage.jsx";
+import OrderConfirmationPage from "./OrderConfirmationPage.jsx";
+import PaymentPage from "./PaymentPage.jsx";
 import { fetchJson, sendJson } from "./api.js";
 import {
   STORAGE_KEY, addItem, countItems, formatPrice, normalizeCart,
@@ -107,8 +111,8 @@ function ProductCard({ product, onAdd, onDetails, cartBusy }) {
 }
 
 function CartDrawer({
-  cart, productsById, quote, checking, cartBusy,
-  onClose, onReview, onQuantity, onRemove, onDetails
+  cart, productsById, quote, checking, cartBusy, cartNotice,
+  onClose, onReview, onCheckout, onQuantity, onRemove, onDetails
 }) {
   return (
     <div className="overlay drawer-overlay" onMouseDown={(event) => {
@@ -122,6 +126,7 @@ function CartDrawer({
           </div>
           <button className="icon-button" onClick={onClose} aria-label="Close shopping bag"><X size={22} /></button>
         </div>
+        {cartNotice}
         {cart.length === 0 ? (
           <div className="empty-bag">
             <ShoppingBag size={44} strokeWidth={1.2} />
@@ -177,18 +182,20 @@ function CartDrawer({
             </div>
             <div className="bag-bottom">
               <div className="subtotal-line"><span>Subtotal</span><strong>{formatPrice(quote?.subtotalCents ?? subtotalCents(cart, productsById))}</strong></div>
-              <p className="bag-note">Shipping and payment will be added in a later sprint.</p>
+              <p className="bag-note">Review your delivery details before payment.</p>
               {quote && (
                 <p role="status" className={`quote-status ${quote.valid ? "quote-status--ok" : "quote-status--warn"}`}>
                   {quote.valid
-                    ? "Stock verified by the backend. Checkout is not implemented yet."
+                    ? "Stock and subtotal checked."
                     : "Some items are unavailable. Please adjust your bag."}
                 </p>
               )}
-              <button className="primary-button wide" onClick={onReview} disabled={checking || cartBusy}>
+              <button className="outline-button wide" onClick={onReview} disabled={checking || cartBusy}>
                 {checking ? "Checking availability..." : "Check stock & subtotal"} <ArrowRight size={18} />
               </button>
-              <p className="checkout-notice">Guest browsing only · Orders and payments are not active yet</p>
+              <button className="primary-button wide" onClick={onCheckout} disabled={cartBusy}>
+                Checkout <ArrowRight size={18} />
+              </button>
             </div>
           </>
         )}
@@ -218,8 +225,12 @@ export default function App() {
     [...current.filter((item) => item.id !== product.id), product]), []);
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
+  const [authScreen, setAuthScreen] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutDraft, setCheckoutDraft] = useState(null);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [user, setUser] = useState(null);
   const [cartAdjustments, setCartAdjustments] = useState([]);
   const [toast, setToast] = useState("");
@@ -228,6 +239,7 @@ export default function App() {
   const cartRevision = useRef(0);
   const cartStartup = useRef(null);
   const cartRequest = useRef(false);
+  const resumeCheckout = useRef(false);
   const [cartBusy, setCartBusy] = useState(true);
 
   function invalidateQuote() {
@@ -335,8 +347,10 @@ export default function App() {
     try {
       const { items } = await fetchJson("/api/cart");
       setCart(items);
+      return items;
     } catch (error) {
       setToast(error.message);
+      return null;
     } finally {
       setCartBusy(false);
     }
@@ -346,6 +360,7 @@ export default function App() {
     await fetchJson("/api/auth/logout", { method: "POST", credentials: "include" });
     setUser(null);
     setCartAdjustments([]);
+    setCheckoutDraft(null);
     await refreshCart();
     setProfileOpen(false);
     setToast("You have signed out.");
@@ -376,32 +391,158 @@ export default function App() {
     }
   }
 
+  function beginCheckout() {
+    if (!cart.length || cartBusy) return;
+    if (user && user.role !== "customer") {
+      setToast("Sign in with a customer account to check out.");
+      return;
+    }
+
+    setCartOpen(false);
+
+    if (!user) {
+      resumeCheckout.current = true;
+      setAuthScreen("sign-in");
+      return;
+    }
+
+    setCheckoutOpen(true);
+  }
+
+  function cancelAuthentication() {
+    if (resumeCheckout.current) setCartOpen(true);
+    resumeCheckout.current = false;
+    if (profileOpen) {
+      setProfileOpen(false);
+      refreshCart();
+    }
+    setAuthScreen(null);
+  }
+
+  async function finishAuthentication({ user: signedInUser, cartAdjustments = [] }, registration = false) {
+    setCartAdjustments(cartAdjustments);
+    setUser(signedInUser);
+    if (registration) {
+      setProfileOpen(false);
+      setDetails(null);
+      setCheckoutDraft(null);
+    }
+    const accountCart = await refreshCart();
+    setAuthScreen(null);
+
+    const shouldResume = resumeCheckout.current;
+    resumeCheckout.current = false;
+    if (!accountCart) {
+      if (shouldResume) setCartOpen(true);
+      return;
+    }
+
+    if (shouldResume && signedInUser.role === "customer") {
+      setCheckoutOpen(true);
+    } else if (shouldResume) {
+      setCartOpen(true);
+      setToast("Sign in with a customer account to check out.");
+    } else {
+      setToast(registration ? `Welcome, ${signedInUser.name}.` : `Welcome back, ${signedInUser.name}.`);
+    }
+  }
+
+  const cartMergeNotice = <CartMergeNotice adjustments={cartAdjustments}
+    onDismiss={() => setCartAdjustments([])} />;
   const featured = products.find((product) => product.id === "p-101") || products[0];
-  if (loginOpen) {
+  if (authScreen === "register") {
+    return (
+      <RegistrationPage
+        onBack={() => setAuthScreen("sign-in")}
+        onCancel={cancelAuthentication}
+        onSubmit={async (registration) => {
+          const session = await sendJson("/api/auth/register", "POST", registration);
+          await finishAuthentication(session, true);
+        }}
+      />
+    );
+  }
+  if (authScreen === "sign-in") {
     return (
       <LoginPage
-        onBack={() => setLoginOpen(false)}
+        onBack={cancelAuthentication}
+        onCreateAccount={() => setAuthScreen("register")}
         onSubmit={async ({ email, password }) => {
-          const { user: signedInUser, cartAdjustments: adjustments = [] } = await fetchJson("/api/auth/login", {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, password })
-          });
-          setUser(signedInUser);
-          setCartAdjustments(adjustments);
-          await refreshCart();
-          setLoginOpen(false);
-          setToast(`Welcome back, ${signedInUser.name}.`);
+          const session = await sendJson("/api/auth/login", "POST", { email, password });
+          await finishAuthentication(session);
+        }}
+      />
+    );
+  }
+  if (confirmedOrder) {
+    return <OrderConfirmationPage order={confirmedOrder} onDone={() => setConfirmedOrder(null)} />;
+  }
+  if (paymentOpen && checkoutDraft && user) {
+    return (
+      <PaymentPage
+        draft={checkoutDraft}
+        onBack={() => {
+          setPaymentOpen(false);
+          setCheckoutOpen(true);
+        }}
+        onCancel={() => {
+          setPaymentOpen(false);
+          setCartOpen(true);
+          refreshCart();
+        }}
+        onSignIn={() => {
+          setPaymentOpen(false);
+          setUser(null);
+          resumeCheckout.current = true;
+          setAuthScreen("sign-in");
+        }}
+        onSuccess={(order) => {
+          setPaymentOpen(false);
+          setCheckoutDraft(null);
+          setConfirmedOrder(order);
+          setRetry((current) => current + 1);
+          refreshCart();
+        }}
+      />
+    );
+  }
+  if (checkoutOpen && user) {
+    return (
+      <CheckoutPage
+        user={user}
+        cart={cart}
+        productsById={productsById}
+        cartNotice={cartMergeNotice}
+        initialAddress={checkoutDraft?.deliveryAddress ?? user.homeAddress ?? ""}
+        onBack={(deliveryAddress) => {
+          setCheckoutDraft({ deliveryAddress });
+          setCheckoutOpen(false);
+          setCartOpen(true);
+        }}
+        onContinue={(draft) => {
+          setCheckoutDraft(draft);
+          setCheckoutOpen(false);
+          setPaymentOpen(true);
         }}
       />
     );
   }
   if (profileOpen && user) {
-    return <ProfilePage user={user} onBack={() => setProfileOpen(false)} onLogout={handleLogout} />;
+    return (
+      <ProfilePage
+        user={user}
+        onBack={() => setProfileOpen(false)}
+        onLogout={handleLogout}
+        onSignIn={() => {
+          setUser(null);
+          setCheckoutDraft(null);
+          setCart([]);
+          invalidateQuote();
+          setAuthScreen("sign-in");
+        }}
+      />
+    );
   }
-  const cartMergeNotice = <CartMergeNotice adjustments={cartAdjustments}
-    onDismiss={() => setCartAdjustments([])} />;
   if (details) {
     return (
       <>
@@ -412,7 +553,7 @@ export default function App() {
         onLoaded={rememberProduct}
         user={user}
         cartBusy={cartBusy}
-        onSignIn={() => setLoginOpen(true)}
+        onSignIn={() => setAuthScreen("sign-in")}
         onBack={() => setDetails(null)}
         onAdd={handleAdd}
       />
@@ -439,7 +580,7 @@ export default function App() {
             <button
               type="button"
               className="login-trigger"
-              onClick={() => user ? setProfileOpen(true) : setLoginOpen(true)}
+              onClick={() => user ? setProfileOpen(true) : setAuthScreen("sign-in")}
             >
               {user ? <><UserRound size={15} /> My profile</> : "Sign in"}
             </button>
@@ -452,7 +593,7 @@ export default function App() {
       </header>
 
       <main id="top">
-        {cartMergeNotice}
+        {!cartOpen && cartMergeNotice}
         <div className="page-container">
           <Scrum12Scope section="home" />
           <section className="hero" aria-labelledby="hero-title">
@@ -474,7 +615,7 @@ export default function App() {
           <section className="value-strip" id="features" aria-label="Store benefits">
             <div><span className="value-icon"><PackageCheck size={22} /></span><span><strong>Curated collection</strong><small>The essentials, thoughtfully picked.</small></span></div>
             <div><span className="value-icon"><ShieldCheck size={22} /></span><span><strong>Transparent stock</strong><small>See what's available as you browse.</small></span></div>
-            <div><span className="value-icon"><Truck size={22} /></span><span><strong>Built for real shopping</strong><small>Orders and delivery coming in later sprints.</small></span></div>
+            <div><span className="value-icon"><Truck size={22} /></span><span><strong>Built for real shopping</strong><small>Track your orders from payment to delivery.</small></span></div>
           </section>
 
           <section className="catalog-section" id="catalog" aria-labelledby="catalog-heading">
@@ -571,6 +712,8 @@ export default function App() {
       cartBusy={cartBusy}
       onClose={() => setCartOpen(false)}
       onReview={reviewCart}
+      onCheckout={beginCheckout}
+      cartNotice={cartMergeNotice}
       onQuantity={handleQuantity}
       onRemove={handleRemove}
       onDetails={(product) => {

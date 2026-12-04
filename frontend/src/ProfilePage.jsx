@@ -1,8 +1,8 @@
 import { useState } from "react";
-import PaymentHistory from "./PaymentHistory.jsx";
+import OrderHistory from "./OrderHistory.jsx";
 import { ArrowLeft, LogOut, Mail, MapPin, UserRound } from "lucide-react";
 
-export default function ProfilePage({ user, onBack, onLogout }) {
+export default function ProfilePage({ user, onBack, onLogout, onSignIn }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
 
@@ -32,6 +32,7 @@ export default function ProfilePage({ user, onBack, onLogout }) {
             <p className="eyebrow">YOUR ORBIT ACCOUNT</p>
             <h1 id="profile-title">My profile</h1>
             <p>Your account details are securely loaded from your signed-in session.</p>
+            {user.role === "customer" && <a className="order-history-link" href="#my-orders">View my orders</a>}
           </div>
 
           <div className="profile-content">
@@ -57,7 +58,7 @@ export default function ProfilePage({ user, onBack, onLogout }) {
             </div>
           </div>
         </section>
-        <PaymentHistory />
+        {user.role === "customer" && <OrderHistory key={user.id} onSignIn={onSignIn} />}
       </div>
     </main>
   );
