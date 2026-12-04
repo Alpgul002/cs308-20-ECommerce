@@ -8,6 +8,7 @@ import { filterProducts } from "./catalog.js";
 import ProductArt from "./ProductArt.jsx";
 import ProductDetailsPage from "./ProductDetailsPage.jsx";
 import LoginPage from "./LoginPage.jsx";
+import RegistrationPage from "./RegistrationPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
 import OrderConfirmationPage from "./OrderConfirmationPage.jsx";
@@ -219,7 +220,7 @@ export default function App() {
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [details, setDetails] = useState(null);
-  const [loginOpen, setLoginOpen] = useState(false);
+  const [authScreen, setAuthScreen] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutDraft, setCheckoutDraft] = useState(null);
@@ -397,64 +398,83 @@ export default function App() {
 
     if (!user) {
       resumeCheckout.current = true;
-      setLoginOpen(true);
+      setAuthScreen("sign-in");
       return;
     }
 
     setCheckoutOpen(true);
   }
 
+  function cancelAuthentication() {
+    if (resumeCheckout.current) setCartOpen(true);
+    resumeCheckout.current = false;
+    if (profileOpen) {
+      setProfileOpen(false);
+      refreshCart();
+    }
+    setAuthScreen(null);
+  }
+
+  async function finishAuthentication(signedInUser, { registration = false } = {}) {
+    setUser(signedInUser);
+    if (registration) {
+      setProfileOpen(false);
+      setDetails(null);
+      setCheckoutDraft(null);
+    }
+    const accountCart = await refreshCart();
+    setAuthScreen(null);
+
+    const shouldResume = resumeCheckout.current;
+    resumeCheckout.current = false;
+    if (!accountCart) {
+      if (shouldResume) setCartOpen(true);
+      return;
+    }
+
+    const quantities = new Map(accountCart.map(({ productId, quantity }) => [productId, quantity]));
+    const adjustments = cart.flatMap(({ productId, quantity }) => {
+      const current = quantities.get(productId) ?? 0;
+      if (current >= quantity) return [];
+      const name = productsById[productId]?.name ?? productId;
+      return [current ? `${name} reduced from ${quantity} to ${current}` : `${name} removed`];
+    });
+    const notice = adjustments.length
+      ? `Your bag changed during ${registration ? "registration" : "sign-in"}. ${adjustments.join(". ")}. Review your bag before continuing.`
+      : "";
+    setCartNotice(notice);
+
+    if (shouldResume && signedInUser.role === "customer") {
+      setCheckoutOpen(true);
+    } else if (shouldResume) {
+      setCartOpen(true);
+      setToast("Sign in with a customer account to check out.");
+    } else {
+      setToast(notice || (registration ? `Welcome, ${signedInUser.name}.` : `Welcome back, ${signedInUser.name}.`));
+    }
+  }
+
   const featured = products.find((product) => product.id === "p-101") || { imageKey: "headphones", accent: "violet", name: "Studio Headphones", priceCents: 12999 };
-  if (loginOpen) {
+  if (authScreen === "register") {
+    return (
+      <RegistrationPage
+        onBack={() => setAuthScreen("sign-in")}
+        onCancel={cancelAuthentication}
+        onSubmit={async (registration) => {
+          const { user: signedInUser } = await sendJson("/api/auth/register", "POST", registration);
+          await finishAuthentication(signedInUser, { registration: true });
+        }}
+      />
+    );
+  }
+  if (authScreen === "sign-in") {
     return (
       <LoginPage
-        onBack={() => {
-          if (resumeCheckout.current) setCartOpen(true);
-          resumeCheckout.current = false;
-          if (profileOpen) {
-            setProfileOpen(false);
-            refreshCart();
-          }
-          setLoginOpen(false);
-        }}
+        onBack={cancelAuthentication}
+        onCreateAccount={() => setAuthScreen("register")}
         onSubmit={async ({ email, password }) => {
-          const { user: signedInUser } = await fetchJson("/api/auth/login", {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, password })
-          });
-          setUser(signedInUser);
-          const accountCart = await refreshCart();
-          setLoginOpen(false);
-
-          const shouldResume = resumeCheckout.current;
-          resumeCheckout.current = false;
-          if (!accountCart) {
-            if (shouldResume) setCartOpen(true);
-            return;
-          }
-
-          const quantities = new Map(accountCart.map(({ productId, quantity }) => [productId, quantity]));
-          const adjustments = cart.flatMap(({ productId, quantity }) => {
-            const current = quantities.get(productId) ?? 0;
-            if (current >= quantity) return [];
-            const name = productsById[productId]?.name ?? productId;
-            return [current ? `${name} reduced from ${quantity} to ${current}` : `${name} removed`];
-          });
-          const notice = adjustments.length
-            ? `Your bag changed during sign-in. ${adjustments.join(". ")}. Review your bag before continuing.`
-            : "";
-          setCartNotice(notice);
-
-          if (shouldResume && signedInUser.role === "customer") {
-            setCheckoutOpen(true);
-          } else if (shouldResume) {
-            setCartOpen(true);
-            setToast("Sign in with a customer account to check out.");
-          } else {
-            setToast(notice || `Welcome back, ${signedInUser.name}.`);
-          }
+          const { user: signedInUser } = await sendJson("/api/auth/login", "POST", { email, password });
+          await finishAuthentication(signedInUser);
         }}
       />
     );
@@ -479,7 +499,7 @@ export default function App() {
           setPaymentOpen(false);
           setUser(null);
           resumeCheckout.current = true;
-          setLoginOpen(true);
+          setAuthScreen("sign-in");
         }}
         onSuccess={(order) => {
           setPaymentOpen(false);
@@ -525,7 +545,7 @@ export default function App() {
           setCartNotice("");
           setCart([]);
           invalidateQuote();
-          setLoginOpen(true);
+          setAuthScreen("sign-in");
         }}
       />
     );
@@ -537,7 +557,7 @@ export default function App() {
         product={details}
         user={user}
         cartBusy={cartBusy}
-        onSignIn={() => setLoginOpen(true)}
+        onSignIn={() => setAuthScreen("sign-in")}
         onBack={() => setDetails(null)}
         onAdd={handleAdd}
       />
@@ -564,7 +584,7 @@ export default function App() {
             <button
               type="button"
               className="login-trigger"
-              onClick={() => user ? setProfileOpen(true) : setLoginOpen(true)}
+              onClick={() => user ? setProfileOpen(true) : setAuthScreen("sign-in")}
             >
               {user ? <><UserRound size={15} /> My profile</> : "Sign in"}
             </button>
