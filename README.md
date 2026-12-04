@@ -1,30 +1,17 @@
-# Sprint 3 — Shared integration baseline
+# Orbit Store • Sprint 3 demo candidate
 
-This branch combines SCRUM-12's connected catalog with the team's server cart,
-checkout/order API, cart merge corrections and delivered-purchase rating API.
-The checkout form, order-status management, comment moderation and PDF/email delivery
-are still pending. This is an integration baseline, not a completed progress demo.
-
-[SCRUM-19 integration and ownership](docs/SCRUM-19_INTEGRATION.md)
-
-[SCRUM-20 implemented/proposed API contract](docs/SCRUM-20_API_CONTRACT.md)
-and [pending team decisions](docs/SCRUM-20_REVIEW_CHECKLIST.md).
+Install Node.js 24, then run the two commands below from this directory.
 
 ```sh
 npm ci
-npm run dev
+npm run demo
 ```
 
-Node.js 24 önerilir. Mağaza: **http://localhost:5173/**.
+Open http://127.0.0.1:5173/. The terminal prints the temporary customer and manager password and the local SMTP inbox path. Each rehearsal uses a fresh SQLite database. The team's ordinary development entry point remains `npm run dev`.
 
-**Senin kapsamını ekranda göster:** http://localhost:5173/?scrum12=1
-**Demo rehberi:** http://localhost:5173/scrum12.html
+[Ozan’ın Türkçe demo rehberi, görevleri ve test kanıtları](docs/SPRINT3_OZAN_HANDOFF.md) · [Sprint 3 API contract](docs/SCRUM-20_API_CONTRACT.md)
 
-[SCRUM-12 geçmiş kapsamı](docs/SCRUM-12_TEAM_NOTES.md) · [Güncel entegrasyon testleri](docs/SCRUM-19_TEST_RESULTS.md) · [API sözleşmesi testleri](docs/SCRUM-20_TEST_RESULTS.md)
-
-Testler: `npm test`, `npm run build`, ardından `npx playwright install chromium` ve `npm run test:e2e`.
-
-Aşağıdaki bölüm temel projenin mevcut özelliklerini açıklar; tamamı SCRUM-12 katkısı değildir.
+The guide covers the integrated storefront, E01–E08 checks, and outstanding team release approvals. The original project setup and sprint history follow below.
 
 ---
 # Orbit Store — CS308 Online Store Project

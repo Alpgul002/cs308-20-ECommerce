@@ -41,6 +41,9 @@ test("E02/E03 guest merge, paid checkout, on-screen invoice and matching SMTP at
     expect(invoice.totalCents).toBe(8999 + 2 * 7999);
     await expect(page.getByText(invoice.number, { exact: true })).toBeVisible();
     await expect(page.locator(".checkout-total strong")).toHaveText("$249.97");
+    await test.info().attach("Paid order and invoice number", {
+      body: await page.getByRole("region", { name: "Purchased products" }).screenshot(), contentType: "image/png"
+    });
     const download = page.waitForEvent("download");
     await page.getByRole("link", { name: "Download PDF invoice" }).click();
     const file = await download;
@@ -118,6 +121,9 @@ for (const change of ["stock", "price"]) {
       else db.prepare("UPDATE products SET price_cents=? WHERE id='p-104'").run(price + 100);
       await submitPayment(page);
       await expect(page.getByRole("alert")).toContainText(change === "stock" ? "requested 1, available 0" : "Updated total:");
+      await test.info().attach(`${change} conflict`, {
+        body: await page.getByRole("alert").screenshot(), contentType: "image/png"
+      });
       expect((await (await api.get("/api/orders")).json()).orders).toHaveLength(0);
       await expect(page.getByRole("button", { name: "Place test order" })).toBeDisabled();
       await page.getByRole("button", { name: "Back to delivery" }).click();

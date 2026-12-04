@@ -34,6 +34,9 @@ test("SCRUM-24 last-unit checkout refreshes the filtered list and all nine produ
       await expect(page.locator(".spec-grid div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd")).toHaveText(value);
     }
     await expect(page.getByRole("button", { name: "Out of stock", exact: true })).toBeDisabled();
+    await test.info().attach("Product fields after the last unit was sold", {
+      body: await page.locator(".detail-content").screenshot(), contentType: "image/png"
+    });
     await page.getByRole("button", { name: "Back to products" }).click();
     await page.getByLabel("In stock only").check();
     await expect(page.locator(".product-card")).toHaveCount(0);
