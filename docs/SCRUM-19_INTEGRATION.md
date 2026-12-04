@@ -1,5 +1,8 @@
 # SCRUM-19: shared Sprint 3 baseline
 
+This page records the **27 November** baseline. For the **4 December** code, checkout integration and demo checks, see [the current handoff](SPRINT3_OZAN_HANDOFF.md).
+
+
 ## Scope and attribution
 
 This work integrates existing teammate branches. It does not claim their cart,

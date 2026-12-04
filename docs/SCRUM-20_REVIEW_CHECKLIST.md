@@ -1,4 +1,8 @@
-# SCRUM-20: review and completion notes
+# SCRUM-20 contract review
+
+The **4 December** [contract](SCRUM-20_API_CONTRACT.md) describes delivery, PDF, mail and moderation through schema v9. The demo candidate uses the new customer-scoped checkout receipt lookup. Service owners can record acceptance in the candidate pull request.
+
+## Historical checks on the 27 November baseline
 
 Updated 2026-11-27. **Contract and client adapter prepared for team review. Team agreement is pending.** The completed checks below establish technical evidence, not approval of proposed interfaces or Jira completion.
 

@@ -1,6 +1,6 @@
-# SCRUM-20: Sprint 3 API contract — review draft
+# SCRUM-20 Sprint 3 API contract
 
-Status: prepared from the merged integration sources on 2026-11-27. **Team agreement is pending. This document is not a sign-off or evidence that the whole sprint is complete.** Examples use fictional data and the existing mock bank only.
+Updated 4 December 2026 against the demo candidate. The frontend and backend owners still need to record their agreement. Examples use fictional data and the mock bank.
 
 `SCRUM-20` is the current Jira task for the shared API/error contract. It corresponds to planning item **S3-14**, owned by the former **SCRUM-12 role**. Planning IDs such as **S3-20** are different: S3-20/S3-21/S3-22 describe the former SCRUM-13 role's checkout/payment/order implementation. Their existing implementation and `docs/S3_CHECKOUT_ORDERS_API.md` retain that attribution.
 
@@ -106,7 +106,7 @@ A missing-product quote line has `available: false`, `reason: "Product not found
 
 Sources: `backend/src/cartRoutes.js`, `catalog.js`, `app.js`.
 
-## 4. Checkout and replay — IMPLEMENTED BACKEND
+## 4. Checkout, confirmation and recovery
 
 Only a `customer` can POST `/checkout`. The payment processor is currently a synchronous mock. The request does not take item lines, a user ID or an authoritative charge amount.
 
@@ -174,10 +174,10 @@ Stock-error example:
 
 1. Await cart writes and auth merge, fetch the server cart, validate it, and display the total. Create one key with `crypto.randomUUID()` when the customer explicitly pays. Disable repeat submission while the request is pending.
 2. Keep the key for that attempt until its outcome is resolved. A timeout, connection loss or response-parsing failure must not generate a new key or claim that no order exists. Retry the same key and valid original request; after session expiry, sign into the **same account** first.
-3. To survive refresh, persist only non-card attempt metadata such as key, account ID and start time. Never persist the card number or CVC. Check `/orders` after recovery; if a retry requires payment data, request re-entry rather than storing it. If the key is lost or the account changes, reconcile the old order outcome before initiating a new payment.
+3. The payment page saves the opaque key in session storage under the customer ID. After reload or sign-in, GET `/checkout/attempts/:key` reads that customer's result. An approval returns 200 with `{ outcome: "approved", order }`. A known decline returns 200 with `{ outcome: "declined", reason }`. An unrecorded key returns 404 and is reused if the customer retries. Guest and non-customer requests receive 401 and 403. The read has no payment or inventory side effects. If browser storage is blocked, the in-page retry still works and the customer can check My orders after a refresh.
 4. On a received 201/200, show that order and refresh `/cart`, catalog list and open product detail. On a received 402, show the decline; a deliberate corrected payment uses a **new** key. A retry with the old key keeps returning the saved decline. On a received 409, re-fetch/review the cart and changed price/stock; use a new key for the newly confirmed attempt.
 
-Implementation limits: lookup is by `(user_id, idempotency_key)`; the request body has no fingerprint. **Address/card validation occurs before replay lookup**, so replay still needs a valid request. Once an approved/declined result exists, changed valid input with the same key returns that result instead of submitting a new purchase. Do not reuse a key for a different cart/payment intention. Replayed approval reads the saved order by ID; it is not a byte-for-byte cached HTTP response. The mock's synchronous transaction assumptions must be redesigned before adding a real asynchronous payment provider.
+Implementation limits: lookup is by `(user_id, idempotency_key)`; the request body has no fingerprint. **POST** validates the address and card before replay lookup. The read-only GET accepts the attempt key alone. Once an approved/declined result exists, changed valid input with the same key returns that result instead of submitting a new purchase. Do not reuse a key for a different cart/payment intention. Replayed approval reads the saved order by ID; it is not a byte-for-byte cached HTTP response. The mock's synchronous transaction assumptions must be redesigned before adding a real asynchronous payment provider.
 
 Sources/credit: former SCRUM-13 role, planning S3-20/S3-21, `backend/src/checkoutRoutes.js`, `checkout.js`, `bank.js`, `orderSchema.js`.
 
@@ -196,7 +196,7 @@ POST `/orders/1/invoice/email/retry` uses invoice access rules and returns 202 w
 `delivery` object. Only a failed job can be requeued. Other job states return 409. SMTP
 configuration and status semantics are in [S3_CHECKOUT_ORDERS_API.md](S3_CHECKOUT_ORDERS_API.md).
 
-`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`; checkout creates `processing`. **There is currently no HTTP operation to advance the status.**
+`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`; checkout creates `processing`. Product managers advance the status through the deliveries routes in section 8. The order also exposes nullable `inTransitAt` and `deliveredAt` timestamps.
 
 Invoice response example:
 
@@ -213,7 +213,7 @@ Invoice response example:
 }
 ```
 
-Order name/address/product names/prices are purchase-time snapshots. Invoice email is currently read from the user's present database record, **not snapshotted**. This endpoint returns JSON, not PDF or email-delivery status.
+Order name/address/product names/prices are purchase-time snapshots. Invoice email is currently read from the user's present database record, **not snapshotted**. The browser reads the invoice number from this JSON, displays the purchase snapshot, and links to the PDF attachment from both confirmation and paid order history.
 
 Payment-history response example (this older endpoint has a different item shape):
 
@@ -302,26 +302,23 @@ Existing manager operations: POST `/products` is product-manager-only, returning
 
 Sources: `backend/src/app.js`, `catalog.js`, `catalogFilters.js`, `productAdminRoutes.js`, `productAdmin.js`. Existing catalog/filter integration credit: former SCRUM-12 role; product administration/authentication changes: former SCRUM-13 role; catalog foundation and database work retain their existing Git history attribution.
 
-## 8. PROPOSED — NOT IMPLEMENTED; owners must agree before use
+## 8. Delivery management
 
-These names and payloads are review proposals, **not callable contracts**. None of these features is supplied by this document. The current server has no matching implementation; an authenticated caller generally receives 404. Prefixes/roles/errors must be confirmed by the listed former role owners and recorded against actual Jira tasks.
+Both routes require the `product_manager` role. Guests receive 401 and other roles receive 403.
 
-| Proposed endpoint | Proposed request and success | Proposed access/errors | Former role owner / planning item |
+| Method and path | Input | Success | Other outcomes |
 | --- | --- | --- | --- |
-| GET `/admin/deliveries` | 200 `{ "orders": [] }` using order detail fields including address/items | Product manager; 401/403 | SCRUM-13 / S3-23; UI SCRUM-10 / S3-06 |
-| PATCH `/orders/1/status` | `{ "status": "in-transit" }` → 200 `{ "orderId": 1, "status": "in-transit", "deliveredAt": null }` | Product manager; 400 bad value, 401/403, 404 missing, 409 `invalid_order_transition` | SCRUM-13 / S3-23 |
+| GET `/deliveries` | Optional `status` of `processing`, `in-transit` or `delivered` | 200 `{ deliveries: [...] }` | 400 for an unknown filter |
+| PATCH `/deliveries/:id` | `{ "status": "in-transit" }` or the next valid state | 200 `{ delivery: {...} }` | 400 unknown status, 404 missing paid delivery, 409 invalid transition |
 
-The proposed delivery flow accepts `processing → in-transit → delivered`, records the
-delivery time, and rejects reversed or skipped transitions.
+The record includes `deliveryId`, `orderId`, `customer` (ID, name and email), address, items with quantities, total cents, current and next status, completion flag and timestamps. The list places processing deliveries first, followed by in-transit and delivered. Within each group it orders by creation time and ID.
 
-## 9. Schema and sign-off boundary
+The two allowed steps are `processing → in-transit → delivered`. A 409 returns `code: "invalid_transition"`, `reason`, `currentStatus` and `allowedNext`. A completed delivery has a null next status. The manager and the customer read the same order.
 
-The current schema is **v8**. Migration 4 adds carts, orders, payments and reviews,
-migration 5 adds checkout snapshots and idempotency, migration 6 adds ratings, migration 7
-adds invoice email jobs, and migration 8 adds review moderation. Delivery timestamps are
-part of S3-23. Coordinate the next migration with the schema owner.
+## 9. Schema and review
 
-The [checkout API notes](S3_CHECKOUT_ORDERS_API.md) describe the order snapshots,
-invoice JSON email lookup, and recipient recorded when checkout queues an invoice email.
+Migration 4 adds carts, orders, payments and reviews. Migration 5 adds checkout snapshots and idempotency. Migrations 6, 7, 8 and 9 add ratings, invoice email jobs, review moderation and delivery timestamps respectively. Recovery reads the existing attempts table.
 
-SCRUM-20 can be described as a prepared and verified contract proposal once adapter checks pass. Its “agreed by the team” criterion remains open until owners confirm the implemented and proposed interfaces. This work does not complete SCRUM-21 checkout UI integration, SCRUM-25 full demo tests or SCRUM-26 release.
+The paid order snapshots its address, item names and prices. The email queue stores the recipient when checkout commits. The JSON invoice reads the account's current email address. The PDF uses the stored name, address, line items and payment amount.
+
+Team acceptance and the demo checks are tracked in [the handoff](SPRINT3_OZAN_HANDOFF.md).
