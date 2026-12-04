@@ -6,6 +6,7 @@ import { DEFAULT_BCRYPT_ROUNDS } from "./auth.js";
 import { createAuthRouter } from "./authRoutes.js";
 import { createMockBank } from "./bank.js";
 import { createCheckoutRouter } from "./checkoutRoutes.js";
+import { createDeliveryRouter } from "./deliveryRoutes.js";
 import { createOrderRouter } from "./orderRoutes.js";
 import { createCartRouter } from "./cartRoutes.js";
 import { createShopRouter } from "./shopRoutes.js";
@@ -70,6 +71,7 @@ export function createApp(db, options = {}) {
   app.use("/api/cart", createCartRouter(db, cookieSecure));
   app.use("/api/checkout", createCheckoutRouter(db, bank));
   app.use("/api/orders", createOrderRouter(db));
+  app.use("/api/deliveries", createDeliveryRouter(db));
   app.use("/api", createShopRouter(db));
 
   app.post("/api/cart/validate", (req, res) => {

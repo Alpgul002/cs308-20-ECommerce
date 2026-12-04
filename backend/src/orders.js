@@ -2,6 +2,7 @@
 // from the snapshot taken at purchase time, never from today's catalog or profile.
 const ORDER_COLUMNS = `
   o.id, o.user_id AS userId, o.status, o.created_at AS createdAt,
+  o.in_transit_at AS inTransitAt, o.delivered_at AS deliveredAt,
   o.customer_name AS customerName, o.delivery_address AS deliveryAddress,
   COALESCE(o.total_cents,
     (SELECT SUM(unit_price_cents * quantity) FROM order_items WHERE order_id = o.id), 0) AS totalCents
