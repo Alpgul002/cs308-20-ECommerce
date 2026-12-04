@@ -9,7 +9,7 @@ import {
   ShieldCheck
 } from "lucide-react";
 
-export default function LoginPage({ onBack, onSubmit }) {
+export default function LoginPage({ onBack, onSubmit, onCreateAccount }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -138,7 +138,12 @@ export default function LoginPage({ onBack, onSubmit }) {
                 {submitting ? "Signing in..." : "Sign in"}
               </button>
             </form>
-
+            <div className="login-register">
+              <span>New to Orbit?</span>
+              <button type="button" className="outline-button" onClick={onCreateAccount} disabled={submitting}>
+                Create account
+              </button>
+            </div>
           </div>
         </section>
       </div>
