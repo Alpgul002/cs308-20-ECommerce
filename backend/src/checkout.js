@@ -3,7 +3,7 @@ import { queueInvoiceEmail } from "./invoiceEmailJobs.js";
 
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
 
-function findAttempt(db, userId, idempotencyKey) {
+export function findAttempt(db, userId, idempotencyKey) {
   const row = db.prepare(`
     SELECT outcome, order_id AS orderId, decline_reason AS declineReason
     FROM checkout_attempts WHERE user_id = ? AND idempotency_key = ?

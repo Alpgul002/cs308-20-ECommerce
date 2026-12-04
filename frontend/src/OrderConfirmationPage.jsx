@@ -1,9 +1,12 @@
 import { MapPin, PackageCheck } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { useRemote } from "./storefront.js";
 
 export default function OrderConfirmationPage({ order, onDone }) {
   const heading = useRef(null);
   useEffect(() => { heading.current.focus(); }, []);
+  const invoicePath = `/api/orders/${order.id}/invoice`;
+  const { data, error } = useRemote(invoicePath);
   const money = new Intl.NumberFormat("en-US", { style: "currency", currency: order.currency });
   const status = { processing: "Processing", "in-transit": "In transit", delivered: "Delivered" };
 
@@ -29,6 +32,9 @@ export default function OrderConfirmationPage({ order, onDone }) {
                 <b>{money.format(item.lineTotalCents / 100)}</b>
               </div>
             ))}
+            {data && <p>Invoice <strong>{data.invoice.number}</strong></p>}
+            {error && <p role="alert">Could not load the invoice number. You can reopen the invoice in My orders.</p>}
+            <a href={`${invoicePath}.pdf`} download>Download PDF invoice</a>
             <div className="checkout-total">
               <span>Total paid</span><strong>{money.format(order.totalCents / 100)}</strong>
             </div>

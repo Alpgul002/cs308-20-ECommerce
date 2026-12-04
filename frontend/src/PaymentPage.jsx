@@ -3,17 +3,18 @@ import { useEffect, useRef, useState } from "react";
 import { formatPrice } from "./cart.js";
 import { placeMockOrder, TEST_CARDS, validateTestPayment } from "./payment.js";
 
-export default function PaymentPage({ draft, onBack, onCancel, onSignIn, onSuccess }) {
+import { beginAttempt, finishAttempt } from "./checkoutAttempt.js";
+
+export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn, onSuccess }) {
   const [processing, setProcessing] = useState(false);
   const [errors, setErrors] = useState({});
   const [failure, setFailure] = useState(null);
-  const attemptKey = useRef(null);
   const inFlight = useRef(false);
   const heading = useRef(null);
 
   useEffect(() => { heading.current.focus(); }, []);
 
-  const uncertain = failure && (!failure.status || (failure.status >= 500 && failure.status !== 503));
+  const uncertain = failure && (!failure.status || (failure.status >= 500));
   const needsReview = failure?.status === 409 || failure?.status === 403 || failure?.status === 401;
 
   useEffect(() => {
@@ -53,18 +54,21 @@ export default function PaymentPage({ draft, onBack, onCancel, onSignIn, onSucce
     setProcessing(true);
     setFailure(null);
     let order;
+    const key = beginAttempt(userId);
     try {
-      attemptKey.current ??= crypto.randomUUID();
-      const request = placeMockOrder(draft, payment, attemptKey.current);
+      const request = placeMockOrder(draft, payment, key);
       payment.cardNumber = "";
       payment.cvc = "";
       order = await request;
+      finishAttempt(userId, key);
     } catch (error) {
       const { status } = error;
-      if (status >= 400 && status < 500) attemptKey.current = null;
+      if ([400, 402, 403, 409].includes(status)) finishAttempt(userId, key);
       setFailure({
         status,
-        message: status >= 400 && status < 500 || status === 503
+        items: error.items,
+        totalCents: error.totalCents,
+        message: status >= 400 && status < 500
           ? error.message
           : "We could not confirm the payment. Select a test card and retry here to check the same attempt."
       });
@@ -152,7 +156,13 @@ export default function PaymentPage({ draft, onBack, onCancel, onSignIn, onSucce
             <div className="checkout-total">
               <span>Total</span><strong>{formatPrice(draft.totalCents)}</strong>
             </div>
-            {failure && <p className="checkout-error" role="alert">{failure.message}</p>}
+            {failure && <div className="checkout-error" role="alert">
+              {failure.message}
+              {Number.isSafeInteger(failure.totalCents) && <p>Updated total: {formatPrice(failure.totalCents)}</p>}
+              {failure.items?.map((line) => <p key={line.productId}>
+                {line.name}: requested {line.requested}, available {line.available}
+              </p>)}
+            </div>}
             {processing && <p className="checkout-help" role="status">Processing test payment…</p>}
             {failure?.status === 401 ? (
               <button type="button" className="primary-button wide" onClick={onSignIn}>Sign in again</button>

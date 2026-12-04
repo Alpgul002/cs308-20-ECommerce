@@ -14,6 +14,7 @@ import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
 import OrderConfirmationPage from "./OrderConfirmationPage.jsx";
 import PaymentPage from "./PaymentPage.jsx";
+import { pendingAttempt, finishAttempt } from "./checkoutAttempt.js";
 import { fetchJson, sendJson } from "./api.js";
 import {
   STORAGE_KEY, addItem, countItems, formatPrice, normalizeCart,
@@ -280,6 +281,37 @@ export default function App() {
   // Catalog retry must not replay the startup snapshot over a later login/cart.
   }, []);
 
+  // A refresh or an expired session may hide a reply after the bank already approved.
+  // Recover only this customer's attempt. A missing result still reuses the original key.
+  useEffect(() => {
+    const userId = user?.id;
+    const key = userId && pendingAttempt(userId);
+    if (!key) return;
+    const controller = new AbortController();
+    fetchJson(`/api/checkout/attempts/${encodeURIComponent(key)}`, { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted || pendingAttempt(userId) !== key) return;
+        finishAttempt(userId, key);
+        if (result.outcome === "approved") {
+          setConfirmedOrder(result.order);
+          setCheckoutOpen(false);
+          setPaymentOpen(false);
+          setCheckoutDraft(null);
+          setCartOpen(false);
+          setRetry((revision) => revision + 1);
+          refreshCart();
+        } else {
+          setToast(`Previous payment declined: ${result.reason}.`);
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && error.status !== 404) {
+          setToast("Could not check the last payment. Check My orders or retry with the same account.");
+        }
+      });
+    return () => controller.abort();
+  }, [user?.id]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 3200);
@@ -480,8 +512,10 @@ export default function App() {
   if (paymentOpen && checkoutDraft && user) {
     return (
       <PaymentPage
+        userId={user.id}
         draft={checkoutDraft}
         onBack={() => {
+          setRetry((revision) => revision + 1);
           setPaymentOpen(false);
           setCheckoutOpen(true);
         }}
@@ -492,6 +526,7 @@ export default function App() {
         }}
         onSignIn={() => {
           setPaymentOpen(false);
+          setCheckoutDraft(null);
           setUser(null);
           resumeCheckout.current = true;
           setAuthScreen("sign-in");
@@ -535,6 +570,7 @@ export default function App() {
         onLogout={handleLogout}
         onSignIn={() => {
           setUser(null);
+          setCartAdjustments([]);
           setCheckoutDraft(null);
           setCart([]);
           invalidateQuote();
