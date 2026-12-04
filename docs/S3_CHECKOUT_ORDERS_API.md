@@ -14,6 +14,8 @@ Dal `scrum-14` üstüne kurulu, çünkü sepet ve sipariş tabloları orada.
 | GET | `/api/orders/:id/invoice.pdf` | Sahibi, product manager, sales manager | Sipariş anındaki verilerle PDF fatura indirir |
 | GET | `/api/orders/:id/invoice/email` | Sahibi, product manager, sales manager | Fatura e-postasının gönderim durumu |
 | POST | `/api/orders/:id/invoice/email/retry` | Sahibi, product manager, sales manager | Başarısız e-posta için yeni gönderim denemesi |
+| GET | `/api/deliveries?status=` | Product manager | Ödenmiş siparişlerin teslimat listesi (S3-23) |
+| PATCH | `/api/deliveries/:id` | Product manager | Siparişi bir sonraki duruma geçirir (S3-23) |
 
 Başkasının siparişini açan müşteri 404 alır; böylece sipariş numaraları yoklanamaz. Support agent şimdilik 403 alır.
 
@@ -89,6 +91,38 @@ Kart numarası ve CVC hiçbir tabloya yazılmaz, yalnızca son dört hane saklan
 - `checkout_attempts`: `(user_id, idempotency_key)` başına bir sonuç.
 
 Migration 6 ürün puanlarını, migration 7 fatura e-posta kayıtlarını ve migration 8 yorum onay alanlarını ekler.
+Migration 9 siparişin yola çıktığı ve teslim edildiği zamanı (`in_transit_at`, `delivered_at`) ekler. Bir sonraki migration v10 olmalı.
+
+## Teslimat (S3-23)
+
+Sipariş yalnızca bir adım ileri gider: `processing` → `in-transit` → `delivered`. Teslim edilen sipariş bir daha değişmez.
+Müşterinin puan ve yorum hakkı sipariş `delivered` olunca açılır (S3-28).
+
+`GET /api/deliveries` önce açık teslimatları (processing, sonra in-transit), sonra teslim edilenleri verir;
+`?status=processing|in-transit|delivered` ile süzülebilir. Yalnızca ödemesi tamamlanmış siparişler listelenir.
+
+```json
+{
+  "deliveryId": 1, "orderId": 1,
+  "customer": { "id": 5, "name": "Ayse Yilmaz", "email": "ayse@example.com" },
+  "deliveryAddress": "Orta Mah. 27, Tuzla, Istanbul",
+  "items": [{ "productId": "p-101", "name": "Studio Headphones", "quantity": 2 }],
+  "totalCents": 25998, "status": "processing", "completed": false, "nextStatus": "in-transit",
+  "createdAt": "...", "inTransitAt": null, "deliveredAt": null
+}
+```
+
+`PATCH /api/deliveries/:id` gövdesi `{ "status": "in-transit" }` ya da `{ "status": "delivered" }`.
+
+| Durum | Anlamı |
+| --- | --- |
+| 200 `{ delivery }` | Durum ilerledi, zaman kaydedildi |
+| 400 | Bilinmeyen durum (`shipped`, `in_transit` gibi) |
+| 404 | Sipariş yok ya da ödenmemiş |
+| 409 `{ code: "invalid_transition", reason, currentStatus, allowedNext }` | Adım atlama (`skipped_step`), geri dönüş (`backward`), aynı durum (`already_in_status`) veya teslim edilmiş sipariş (`already_delivered`) |
+
+Ekran için `nextStatus` alanı bir sonraki düğmenin etiketini verir; `null` ise düğme gösterilmez.
+Müşterinin `GET /api/orders` yanıtında da `inTransitAt` ve `deliveredAt` bulunur.
 
 ## Fatura e-postası
 
@@ -108,7 +142,7 @@ yeniden denemeden önce test posta kutusunu kontrol edin.
 
 ## Kapsam dışında kalanlar
 
-- **S3-23:** durum geçişleri (`processing` → `in-transit` → `delivered`) ve yönetici teslimat listesi. Şimdilik her sipariş `processing` kalır.
+- **S3-06:** ürün yöneticisinin teslimat ekranı. Teslimat API'si S3-23 ile hazır.
 - **S3-05 ve S3-09:** yıldız puanı formu ve ürün sayfasındaki puan özeti. Puan API'si S3-29 ile hazır.
 - **S3-10:** ürün yöneticisinin yorum onay ekranı. Onay ve ret API'si S3-30 ile hazır.
 
