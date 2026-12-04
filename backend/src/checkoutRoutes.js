@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { ROLES } from "./auth.js";
-import { IDEMPOTENCY_KEY_PATTERN, placeOrder } from "./checkout.js";
+import { IDEMPOTENCY_KEY_PATTERN, findAttempt, placeOrder } from "./checkout.js";
 import { validateCard } from "./bank.js";
 import { HttpError } from "./errors.js";
 import { requireRole } from "./middleware.js";
@@ -21,6 +21,17 @@ function deliveryAddressFor(req) {
 // PDF items 3 and 4: only a signed-in customer can pay, and the order starts as processing.
 export function createCheckoutRouter(db, bank) {
   const router = Router();
+
+  router.get("/attempts/:key", requireRole(ROLES.CUSTOMER), (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { key } = req.params;
+    const attempt = IDEMPOTENCY_KEY_PATTERN.test(key) && findAttempt(db, req.user.id, key);
+    if (!attempt) throw new HttpError(404, "No recorded payment attempt.");
+    if (attempt.outcome === "declined") {
+      return res.json({ outcome: "declined", reason: attempt.declineReason });
+    }
+    res.json({ outcome: "approved", order: getOrder(db, attempt.orderId).order });
+  });
 
   router.post("/", requireRole(ROLES.CUSTOMER), (req, res) => {
     res.set("Cache-Control", "no-store");
