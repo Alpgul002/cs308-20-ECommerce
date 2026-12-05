@@ -1040,3 +1040,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .checkout-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .checkout-heading { align-items: start; flex-direction: column; }
 }
+
+.delivery-list { max-width: 900px; }
+
+.delivery-list .order-history-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.delivery-actions { margin-top: 16px; }
+.delivery-actions:empty { display: none; }
+.delivery-actions p { margin: 10px 0 0; }
+
+.delivery-page :is(button, h1, h2):focus-visible,
+.delivery-trigger:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
+
+@media (max-width: 540px) {
+  .nav-content:has(.delivery-trigger) {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding-block: 10px;
+  }
+  .nav-content:has(.delivery-trigger) .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .delivery-actions .primary-button { width: 100%; }
+}
