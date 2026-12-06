@@ -39,22 +39,37 @@ test("E02/E03 guest merge, paid checkout, on-screen invoice and matching SMTP at
     const { id } = orders[0];
     const { invoice } = await (await api.get(`/api/orders/${id}/invoice`)).json();
     expect(invoice.totalCents).toBe(8999 + 2 * 7999);
-    await expect(page.getByText(invoice.number, { exact: true })).toBeVisible();
-    await expect(page.locator(".checkout-total strong")).toHaveText("$249.97");
+    const storedData = () => page.evaluate(() => ({
+      local: Object.entries(localStorage),
+      session: Object.entries(sessionStorage)
+    }));
+    const storageBeforeInvoice = await storedData();
+    const confirmation = page.getByRole("region", { name: "Purchased products" });
+    await expect(confirmation.locator(".checkout-total strong")).toHaveText("$249.97");
+    await confirmation.getByRole("button", { name: "View invoice" }).click();
+    const invoiceView = confirmation.getByRole("region", { name: `Invoice for order #${id}` });
+    await expect(invoiceView.getByText(invoice.number, { exact: true })).toBeVisible();
     await test.info().attach("Paid order and invoice number", {
       body: await page.getByRole("region", { name: "Purchased products" }).screenshot(), contentType: "image/png"
     });
     const download = page.waitForEvent("download");
-    await page.getByRole("link", { name: "Download PDF invoice" }).click();
+    await page.getByRole("button", { name: "Download PDF invoice" }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe(`${invoice.number}.pdf`);
     const pdf = await readFile(await file.path());
     await assertInvoiceReceived(inbox, customer.email, invoice.number, pdf);
     expect((await (await api.get(`/api/orders/${id}/invoice/email`)).json()).delivery.status).toBe("sent");
     expect((await (await api.get("/api/cart")).json()).items).toEqual([]);
-    await page.getByRole("button", { name: "Continue shopping" }).click();
-    await page.getByRole("button", { name: "My profile" }).click();
-    await expect(page.getByRole("link", { name: `Download PDF invoice for order ${id}` })).toHaveAttribute("href", `/api/orders/${id}/invoice.pdf`);
+    await page.getByRole("button", { name: "My orders", exact: true }).click();
+    const card = page.getByRole("article", { name: `Order #${id}` });
+    await card.getByRole("button", { name: "View invoice" }).click();
+    await expect(card.getByText(invoice.number, { exact: true })).toBeVisible();
+    const historyDownload = page.waitForEvent("download");
+    await card.getByRole("button", { name: "Download PDF invoice" }).click();
+    const historyFile = await historyDownload;
+    expect(historyFile.suggestedFilename()).toBe(file.suggestedFilename());
+    expect(await readFile(await historyFile.path())).toEqual(pdf);
+    expect(await storedData()).toEqual(storageBeforeInvoice);
   } finally {
     await stop();
     await inbox.close();

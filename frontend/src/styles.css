@@ -1121,3 +1121,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .rating-option input:checked + span svg { fill: currentColor; }
 .rating-option input:focus-visible + span { outline: 2px solid var(--purple); outline-offset: 2px; }
 .rating-option input:disabled + span { opacity: .65; cursor: not-allowed; }
+
+.invoice-access { margin-top: 14px; min-width: 0; overflow-wrap: anywhere; }
+.invoice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.invoice-actions button { max-width: 100%; }
+.invoice-access section { margin-top: 16px; }
+.invoice-metadata { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0; }
+.invoice-metadata > div { min-width: 0; }
+.invoice-metadata dt { color: var(--muted); font-size: 13px; }
+.invoice-metadata dd { margin: 2px 0 0; }
+.invoice-items { list-style: none; margin: 0; padding: 0; }
+.invoice-items li { border-bottom: 1px solid var(--border); padding: 10px 0; }
+.invoice-access button:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }

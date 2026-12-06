@@ -14,7 +14,7 @@ import CommentModerationPage from "./CommentModerationPage.jsx";
 import DeliveryManagementPage from "./DeliveryManagementPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
-import OrderConfirmationPage from "./OrderConfirmationPage.jsx";
+import OrderConfirmationPage, { confirmationDetails } from "./OrderConfirmationPage.jsx";
 import PaymentPage from "./PaymentPage.jsx";
 import { pendingAttempt, finishAttempt } from "./checkoutAttempt.js";
 import { fetchJson, sendJson } from "./api.js";
@@ -296,7 +296,7 @@ export default function App() {
         if (controller.signal.aborted || pendingAttempt(userId) !== key) return;
         finishAttempt(userId, key);
         if (result.outcome === "approved") {
-          setConfirmedOrder(result.order);
+          setConfirmedOrder(confirmationDetails(result.order));
           setCheckoutOpen(false);
           setPaymentOpen(false);
           setCheckoutDraft(null);
@@ -521,7 +521,20 @@ export default function App() {
     );
   }
   if (confirmedOrder) {
-    return <OrderConfirmationPage order={confirmedOrder} onDone={() => setConfirmedOrder(null)} />;
+    return (
+      <OrderConfirmationPage key={confirmedOrder.id} order={confirmedOrder}
+        onDone={() => setConfirmedOrder(null)}
+        onMyOrders={() => {
+          setConfirmedOrder(null);
+          setProfileOpen("orders");
+        }}
+        onSignIn={() => {
+          setConfirmedOrder(null);
+          setProfileOpen("orders");
+          recoverSession();
+        }}
+      />
+    );
   }
   if (paymentOpen && checkoutDraft && user) {
     return (
@@ -548,7 +561,7 @@ export default function App() {
         onSuccess={(order) => {
           setPaymentOpen(false);
           setCheckoutDraft(null);
-          setConfirmedOrder(order);
+          setConfirmedOrder(confirmationDetails(order));
           setRetry((current) => current + 1);
           refreshCart();
         }}
@@ -589,6 +602,7 @@ export default function App() {
         onBack={() => setProfileOpen(false)}
         onLogout={handleLogout}
         onSignIn={recoverSession}
+        focusOrders={profileOpen === "orders"}
       />
     );
   }
