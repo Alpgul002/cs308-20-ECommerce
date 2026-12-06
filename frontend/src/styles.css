@@ -1071,3 +1071,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   }
   .delivery-actions .primary-button { width: 100%; }
 }
+
+.moderation-card .order-history-header > div { min-width: 0; overflow-wrap: anywhere; }
+.moderation-card .order-history-header h2 + p { color: var(--muted); margin: 6px 0 0; }
+
+.moderation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
