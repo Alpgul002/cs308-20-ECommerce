@@ -10,6 +10,8 @@ import ConnectedProductPage from "./ConnectedProductPage.jsx";
 import Scrum12Scope from "./Scrum12Scope.jsx";
 import LoginPage from "./LoginPage.jsx";
 import RegistrationPage from "./RegistrationPage.jsx";
+import CommentModerationPage from "./CommentModerationPage.jsx";
+import DeliveryManagementPage from "./DeliveryManagementPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
 import OrderConfirmationPage, { confirmationDetails } from "./OrderConfirmationPage.jsx";
@@ -228,6 +230,7 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [authScreen, setAuthScreen] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [managerPage, setManagerPage] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutDraft, setCheckoutDraft] = useState(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -444,14 +447,15 @@ export default function App() {
   function cancelAuthentication() {
     if (resumeCheckout.current) setCartOpen(true);
     resumeCheckout.current = false;
-    if (profileOpen) {
+    if (profileOpen || managerPage) {
       setProfileOpen(false);
+      setManagerPage(null);
       refreshCart();
     }
     setAuthScreen(null);
   }
 
-  function recoverProfileSession() {
+  function recoverSession() {
     setUser(null);
     setCartAdjustments([]);
     setCheckoutDraft(null);
@@ -463,6 +467,7 @@ export default function App() {
   async function finishAuthentication({ user: signedInUser, cartAdjustments = [] }, registration = false) {
     setCartAdjustments(cartAdjustments);
     setUser(signedInUser);
+    if (managerPage && signedInUser.role !== "product_manager") setManagerPage(null);
     if (registration) {
       setProfileOpen(false);
       setDetails(null);
@@ -526,7 +531,7 @@ export default function App() {
         onSignIn={() => {
           setConfirmedOrder(null);
           setProfileOpen("orders");
-          recoverProfileSession();
+          recoverSession();
         }}
       />
     );
@@ -584,13 +589,19 @@ export default function App() {
       />
     );
   }
+  if (managerPage && user?.role === "product_manager") {
+    if (managerPage === "comments") {
+      return <CommentModerationPage key={user.id} onBack={() => setManagerPage(null)} onSignIn={recoverSession} />;
+    }
+    return <DeliveryManagementPage key={user.id} onBack={() => setManagerPage(null)} onSignIn={recoverSession} />;
+  }
   if (profileOpen && user) {
     return (
       <ProfilePage
         user={user}
         onBack={() => setProfileOpen(false)}
         onLogout={handleLogout}
-        onSignIn={recoverProfileSession}
+        onSignIn={recoverSession}
         focusOrders={profileOpen === "orders"}
       />
     );
@@ -636,6 +647,16 @@ export default function App() {
             >
               {user ? <><UserRound size={15} /> My profile</> : "Sign in"}
             </button>
+            {user?.role === "product_manager" && (
+              <>
+                <button type="button" className="login-trigger delivery-trigger" onClick={() => setManagerPage("deliveries")}>
+                  Manage deliveries
+                </button>
+                <button type="button" className="login-trigger delivery-trigger" onClick={() => setManagerPage("comments")}>
+                  Moderate comments
+                </button>
+              </>
+            )}
             <button className="cart-trigger" onClick={() => setCartOpen(true)} aria-label={`Open bag with ${countItems(cart)} items`}>
               <ShoppingBag size={20} /> <span>Bag</span>
               <span className="cart-count">{countItems(cart)}</span>

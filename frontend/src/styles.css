@@ -1041,6 +1041,87 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .checkout-heading { align-items: start; flex-direction: column; }
 }
 
+.delivery-list { max-width: 900px; }
+
+.delivery-list .order-history-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.delivery-actions { margin-top: 16px; }
+.delivery-actions:empty { display: none; }
+.delivery-actions p { margin: 10px 0 0; }
+
+.delivery-page :is(button, h1, h2):focus-visible,
+.delivery-trigger:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
+
+@media (max-width: 540px) {
+  .nav-content:has(.delivery-trigger) {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding-block: 10px;
+  }
+  .nav-content:has(.delivery-trigger) .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .delivery-actions .primary-button { width: 100%; }
+}
+
+.moderation-card .order-history-header > div { min-width: 0; overflow-wrap: anywhere; }
+.moderation-card .order-history-header h2 + p { color: var(--muted); margin: 6px 0 0; }
+
+.moderation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.product-rating {
+  margin-bottom: 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.product-rating h3 { margin: 0; }
+.product-rating p { margin: 8px 0; }
+
+.rating-form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.rating-form fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+.rating-form legend { margin-bottom: 7px; font-weight: 700; }
+.rating-options { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.rating-option { cursor: pointer; }
+
+.rating-option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.rating-option:hover span { border-color: var(--purple); }
+.rating-option input:checked + span { border: 2px solid var(--purple); color: var(--purple); padding: 3px; }
+.rating-option input:checked + span svg { fill: currentColor; }
+.rating-option input:focus-visible + span { outline: 2px solid var(--purple); outline-offset: 2px; }
+.rating-option input:disabled + span { opacity: .65; cursor: not-allowed; }
+
 .invoice-access { margin-top: 14px; min-width: 0; overflow-wrap: anywhere; }
 .invoice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .invoice-actions button { max-width: 100%; }

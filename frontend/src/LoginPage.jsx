@@ -65,8 +65,8 @@ export default function LoginPage({ onBack, onSubmit, onCreateAccount }) {
             <p className="eyebrow">WELCOME BACK</p>
             <h1>Continue your Orbit journey.</h1>
             <p>
-              Sign in before placing an order. We'll combine your guest bag with your account bag
-              and show you any changes.
+              Sign in to access your Orbit account. If you have a guest bag, we’ll combine it
+              with your account bag and show you any changes.
             </p>
 
             <div className="login-security">
@@ -79,7 +79,7 @@ export default function LoginPage({ onBack, onSubmit, onCreateAccount }) {
           </div>
 
           <div className="login-form-panel">
-            <p className="eyebrow">CUSTOMER LOGIN</p>
+            <p className="eyebrow">ACCOUNT SIGN-IN</p>
             <h2>Sign in to your account</h2>
 
             <form className="login-form" onSubmit={handleSubmit} noValidate>
