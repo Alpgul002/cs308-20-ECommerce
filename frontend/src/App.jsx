@@ -12,7 +12,7 @@ import LoginPage from "./LoginPage.jsx";
 import RegistrationPage from "./RegistrationPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
-import OrderConfirmationPage from "./OrderConfirmationPage.jsx";
+import OrderConfirmationPage, { confirmationDetails } from "./OrderConfirmationPage.jsx";
 import PaymentPage from "./PaymentPage.jsx";
 import { pendingAttempt, finishAttempt } from "./checkoutAttempt.js";
 import { fetchJson, sendJson } from "./api.js";
@@ -293,7 +293,7 @@ export default function App() {
         if (controller.signal.aborted || pendingAttempt(userId) !== key) return;
         finishAttempt(userId, key);
         if (result.outcome === "approved") {
-          setConfirmedOrder(result.order);
+          setConfirmedOrder(confirmationDetails(result.order));
           setCheckoutOpen(false);
           setPaymentOpen(false);
           setCheckoutDraft(null);
@@ -451,6 +451,15 @@ export default function App() {
     setAuthScreen(null);
   }
 
+  function recoverProfileSession() {
+    setUser(null);
+    setCartAdjustments([]);
+    setCheckoutDraft(null);
+    setCart([]);
+    invalidateQuote();
+    setAuthScreen("sign-in");
+  }
+
   async function finishAuthentication({ user: signedInUser, cartAdjustments = [] }, registration = false) {
     setCartAdjustments(cartAdjustments);
     setUser(signedInUser);
@@ -507,7 +516,20 @@ export default function App() {
     );
   }
   if (confirmedOrder) {
-    return <OrderConfirmationPage order={confirmedOrder} onDone={() => setConfirmedOrder(null)} />;
+    return (
+      <OrderConfirmationPage key={confirmedOrder.id} order={confirmedOrder}
+        onDone={() => setConfirmedOrder(null)}
+        onMyOrders={() => {
+          setConfirmedOrder(null);
+          setProfileOpen("orders");
+        }}
+        onSignIn={() => {
+          setConfirmedOrder(null);
+          setProfileOpen("orders");
+          recoverProfileSession();
+        }}
+      />
+    );
   }
   if (paymentOpen && checkoutDraft && user) {
     return (
@@ -534,7 +556,7 @@ export default function App() {
         onSuccess={(order) => {
           setPaymentOpen(false);
           setCheckoutDraft(null);
-          setConfirmedOrder(order);
+          setConfirmedOrder(confirmationDetails(order));
           setRetry((current) => current + 1);
           refreshCart();
         }}
@@ -568,14 +590,8 @@ export default function App() {
         user={user}
         onBack={() => setProfileOpen(false)}
         onLogout={handleLogout}
-        onSignIn={() => {
-          setUser(null);
-          setCartAdjustments([]);
-          setCheckoutDraft(null);
-          setCart([]);
-          invalidateQuote();
-          setAuthScreen("sign-in");
-        }}
+        onSignIn={recoverProfileSession}
+        focusOrders={profileOpen === "orders"}
       />
     );
   }

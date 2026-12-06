@@ -1040,3 +1040,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .checkout-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .checkout-heading { align-items: start; flex-direction: column; }
 }
+
+.invoice-access { margin-top: 14px; min-width: 0; overflow-wrap: anywhere; }
+.invoice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.invoice-actions button { max-width: 100%; }
+.invoice-access section { margin-top: 16px; }
+.invoice-metadata { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0; }
+.invoice-metadata > div { min-width: 0; }
+.invoice-metadata dt { color: var(--muted); font-size: 13px; }
+.invoice-metadata dd { margin: 2px 0 0; }
+.invoice-items { list-style: none; margin: 0; padding: 0; }
+.invoice-items li { border-bottom: 1px solid var(--border); padding: 10px 0; }
+.invoice-access button:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }

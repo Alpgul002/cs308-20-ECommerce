@@ -2,7 +2,7 @@ import { useState } from "react";
 import OrderHistory from "./OrderHistory.jsx";
 import { ArrowLeft, LogOut, Mail, MapPin, UserRound } from "lucide-react";
 
-export default function ProfilePage({ user, onBack, onLogout, onSignIn }) {
+export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrders }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
 
@@ -58,7 +58,7 @@ export default function ProfilePage({ user, onBack, onLogout, onSignIn }) {
             </div>
           </div>
         </section>
-        {user.role === "customer" && <OrderHistory key={user.id} onSignIn={onSignIn} />}
+        {user.role === "customer" && <OrderHistory key={user.id} onSignIn={onSignIn} focusOrders={focusOrders} />}
       </div>
     </main>
   );

@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deliveryStatusLabel, loadOrderHistory } from "./orderHistory.js";
+
+import InvoiceActions from "./InvoiceActions.jsx";
 
 const orderDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
-function OrderCard({ order }) {
+function OrderCard({ order, onSignIn }) {
   const money = new Intl.NumberFormat("en-US", { style: "currency", currency: order.currency });
 
   return (
@@ -35,15 +37,17 @@ function OrderCard({ order }) {
           <dd><strong>{money.format(order.totalCents / 100)}</strong></dd>
         </div>
       </dl>
-      {order.hasInvoice && <a href={`/api/orders/${order.id}/invoice.pdf`}
-        aria-label={`Download PDF invoice for order ${order.id}`}>Download PDF invoice</a>}
+      {order.hasInvoice && <InvoiceActions orderId={order.id} onSignIn={onSignIn} />}
     </article>
   );
 }
 
-export default function OrderHistory({ onSignIn }) {
+export default function OrderHistory({ onSignIn, focusOrders }) {
   const [history, setHistory] = useState({ state: "loading" });
   const [retry, setRetry] = useState(0);
+  const heading = useRef(null);
+
+  useEffect(() => { if (focusOrders) heading.current.focus(); }, [focusOrders]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,7 +65,7 @@ export default function OrderHistory({ onSignIn }) {
 
   return (
     <section className="order-history" aria-labelledby="my-orders">
-      <h2 id="my-orders" tabIndex={-1}>My orders</h2>
+      <h2 id="my-orders" ref={heading} tabIndex={-1}>My orders</h2>
       {history.state === "loading" && <p role="status">Loading your orders…</p>}
       {history.state === "error" && (
         <div className="order-history-error">
@@ -86,7 +90,7 @@ export default function OrderHistory({ onSignIn }) {
       {history.state === "loaded" && (history.orders.length === 0 ? (
         <p role="status">You haven’t placed any orders yet.</p>
       ) : (
-        history.orders.map((order) => <OrderCard key={order.id} order={order} />)
+        history.orders.map((order) => <OrderCard key={order.id} order={order} onSignIn={onSignIn} />)
       ))}
     </section>
   );
