@@ -16,6 +16,7 @@ export default function CheckoutPage({
   productsById,
   cartNotice,
   initialAddress,
+  onQuote,
   onBack,
   onContinue
 }) {
@@ -39,6 +40,7 @@ export default function CheckoutPage({
       .then((data) => {
         if (!active) return;
         setQuote(data);
+        onQuote?.(data);
         setError("");
       })
       .catch((requestError) => {
@@ -48,7 +50,7 @@ export default function CheckoutPage({
     return () => {
       active = false;
     };
-  }, [cart, retry]);
+  }, [cart, retry, onQuote]);
 
   function continueToPayment(event) {
     event.preventDefault();
