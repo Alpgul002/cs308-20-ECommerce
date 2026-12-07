@@ -810,9 +810,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   resize: vertical;
 }
 
-.shop-panel button[aria-pressed="true"] {
-  font-weight: 700;
-  text-decoration: underline;
+.published-review {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 16px;
+  overflow-wrap: anywhere;
 }
 
 .checkout-page {

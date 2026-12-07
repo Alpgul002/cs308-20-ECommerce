@@ -225,14 +225,13 @@ describe("pending review queue", () => {
   });
 });
 
-it("preserves submission, pending/rejected notices, approved visibility and likes on customer feedback", async () => {
+it("preserves submission, pending/rejected notices, and approved visibility on customer feedback", async () => {
   let state = {
-    likes: 0, liked: false, canReview: true,
-    reviews: [{ id: 7, author: "Demo Reviewer", body: "Approved comment", likes: 0, liked: false }]
+    canReview: true,
+    reviews: [{ id: 7, author: "Demo Reviewer", body: "Approved comment" }]
   };
   vi.stubGlobal("fetch", vi.fn(async (url) => {
     if (url === feedbackPath + "/reviews") state = { ...state, canReview: false, myReviewStatus: "pending" };
-    if (url === feedbackPath + "/like") state = { ...state, liked: true, likes: 1 };
     return json(state);
   }));
   await render(<ProductFeedback productId="p-101" user={customer} />);
@@ -241,8 +240,6 @@ it("preserves submission, pending/rejected notices, approved visibility and like
   expect(container.textContent).toContain("Your review is awaiting approval.");
   expect(container.textContent).toContain("Approved comment");
   expect(container.textContent).not.toContain("Private comment");
-  await click("Like this product");
-  expect(button("Like this product").getAttribute("aria-pressed")).toBe("true");
   state = { ...state, myReviewStatus: "rejected" };
   await render(<ProductFeedback key="after-decision" productId="p-101" user={customer} />);
   expect(container.textContent).toContain("Your review was declined.");

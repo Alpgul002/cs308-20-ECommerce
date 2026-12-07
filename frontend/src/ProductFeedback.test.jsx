@@ -28,10 +28,6 @@ function mockApi({ feedback = initial, put = () => Response.json({
       current = { ...current, canReview: false, myReviewStatus: "pending" };
       return Response.json({ review: { status: "pending" } }, { status: 201 });
     }
-    if (url === path + "/like") {
-      current = { ...current, liked: true, likes: 1 };
-      return Response.json({ ok: true });
-    }
     if (url === path) return Response.json(current);
     throw new Error(`Unexpected request: ${url}`);
   });
@@ -176,12 +172,30 @@ describe("customer star ratings", () => {
     expect(onSignIn).toHaveBeenCalledOnce();
   });
 
-  it("preserves likes, approved comments and the pending review message", async () => {
+  it.each([
+    ["guest", null, false, "sign_in_required"],
+    ["ineligible customer", user, false, "purchase_required"],
+    ["eligible customer", user, true, null],
+    ["product manager", { id: 2, role: "product_manager" }, false, "purchase_required"]
+  ])("ignores legacy Like data for a %s", async (_role, account, eligible, reason) => {
+    mockApi({ feedback: {
+      ...initial, canRate: eligible, canReview: eligible, reviewReason: reason,
+      eligibility: { eligible, reason }, likes: 91, liked: true,
+      reviews: [{ ...initial.reviews[0], likes: 92, liked: true }]
+    } });
+    await render(account);
+    expect(container.textContent).toContain("Published comment");
+    expect(container.textContent).not.toMatch(/\bLike(?:d)?\b|91|92/);
+    expect(container.querySelectorAll('button[aria-pressed]')).toHaveLength(0);
+    expect(Boolean(radio(1))).toBe(eligible);
+    expect(Boolean(container.querySelector("textarea"))).toBe(eligible);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([path]);
+  });
+
+  it("preserves approved comments and the pending review message", async () => {
     mockApi();
     await render();
     expect(container.textContent).toContain("Published comment");
-    await act(async () => button("Like this product").click());
-    expect(button("Like this product").getAttribute("aria-pressed")).toBe("true");
     const textarea = container.querySelector("textarea");
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(textarea, "New comment");

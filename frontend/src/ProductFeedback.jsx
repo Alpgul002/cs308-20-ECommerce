@@ -14,13 +14,12 @@ const REVIEW_STATUS_MESSAGES = {
   rejected: "Your review was declined."
 };
 
-function LikeButton({ liked, likes, disabled, label, onClick }) {
-  return (
-    <button type="button" className="text-action" disabled={disabled}
-      aria-label={label} aria-pressed={Boolean(liked)} onClick={onClick}>
-      {liked ? "Liked" : "Like"} · {likes}
-    </button>
-  );
+async function loadFeedback(url) {
+  const { reviews, canReview, reviewReason, myReviewStatus, canRate, eligibility, rating } = await fetchJson(url);
+  return {
+    canReview, reviewReason, myReviewStatus, canRate, eligibility, rating,
+    reviews: reviews.map(({ id, author, body }) => ({ id, author, body }))
+  };
 }
 
 const ratingReasons = {
@@ -100,25 +99,22 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
     setFeedback(null);
     setRatingResult({});
     setError("");
-    fetchJson(url)
+    loadFeedback(url)
       .then((data) => { if (active) setFeedback(data); })
       .catch((err) => { if (active) setError(err.message); });
     return () => { active = false; };
   }, [url, user?.id]);
 
-  async function update(path, method, data) {
-    if (!user) {
-      onSignIn();
-      return;
-    }
-    if (pending.current) return;
+  async function submitReview(event) {
+    event.preventDefault();
+    if (!user || !feedback.canReview || !body.trim() || pending.current) return;
     pending.current = true;
     setBusy(true);
     setError("");
     try {
-      await sendJson(url + path, method, data);
-      if (method === "POST") setBody("");
-      setFeedback(await fetchJson(url));
+      await sendJson(url + "/reviews", "POST", { body });
+      setBody("");
+      setFeedback(await loadFeedback(url));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -157,22 +153,15 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
       {feedback && <>
         <ProductRating feedback={feedback} user={user} busy={busy} onSubmit={saveRating}
           onSignIn={onSignIn} result={ratingResult} />
-        <LikeButton {...feedback} label="Like this product" disabled={busy}
-          onClick={() => update("/like", "PUT", { liked: !feedback.liked })} />
         {feedback.reviews.length === 0 && <p>No published reviews yet.</p>}
         {feedback.reviews.map((review) => (
-          <article key={review.id} className="shop-record">
+          <article key={review.id} className="published-review">
             <strong>{review.author}</strong>
             <p className="review-text">{review.body}</p>
-            <LikeButton {...review} label={`Like review by ${review.author}`} disabled={busy}
-              onClick={() => update(`/reviews/${review.id}/like`, "PUT", { liked: !review.liked })} />
           </article>
         ))}
-        {feedback.canReview && (
-          <form className="review-form" onSubmit={(event) => {
-            event.preventDefault();
-            update("/reviews", "POST", { body });
-          }}>
+        {user && feedback.canReview && (
+          <form className="review-form" onSubmit={submitReview}>
             <label htmlFor="review-body">Write a review</label>
             <textarea id="review-body" value={body} maxLength={2000} rows={4} required
               onChange={(event) => setBody(event.target.value)} />
