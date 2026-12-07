@@ -20,6 +20,10 @@ describe("test payment validation", () => {
     expect(validateTestPayment({ ...payment, cardNumber }, now)).toEqual({});
   });
 
+  it.each(["4242 4242 4242 4242", "4242-4242-4242-4242"])("accepts the typed test number %s", (cardNumber) => {
+    expect(validateTestPayment({ ...payment, cardNumber }, now)).toEqual({});
+  });
+
   it("requires test card details and rejects an expired date", () => {
     expect(validateTestPayment({
       ...payment, cardNumber: "4111111111111111", cardHolder: "", expiryMonth: 4, cvc: "999"

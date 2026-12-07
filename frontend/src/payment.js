@@ -9,7 +9,8 @@ export const TEST_CARDS = {
 export function validateTestPayment(payment, now = new Date()) {
   const { cardNumber, cardHolder, expiryMonth, expiryYear, cvc } = payment;
   const errors = {};
-  if (!Object.hasOwn(TEST_CARDS, cardNumber)) errors.cardNumber = "Choose a test card.";
+  const number = typeof cardNumber === "string" ? cardNumber.replace(/[\s-]/g, "") : "";
+  if (!Object.hasOwn(TEST_CARDS, number)) errors.cardNumber = "Enter one of the listed test card numbers.";
   if (cardHolder.length < 2 || cardHolder.length > 100) errors.cardHolder = "Enter a test name of 2 to 100 characters.";
   if (!Number.isInteger(expiryMonth) || expiryMonth < 1 || expiryMonth > 12 ||
       !Number.isInteger(expiryYear) || expiryYear < 2000 || expiryYear > 2100) {
