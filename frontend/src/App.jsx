@@ -114,8 +114,8 @@ function ProductCard({ product, onAdd, onDetails, cartBusy }) {
 }
 
 function CartDrawer({
-  cart, productsById, quote, checking, cartBusy, cartNotice,
-  onClose, onReview, onCheckout, onQuantity, onRemove, onDetails
+  cart, productsById, cartBusy, cartNotice,
+  onClose, onCheckout, onQuantity, onRemove, onDetails
 }) {
   return (
     <div className="overlay drawer-overlay" onMouseDown={(event) => {
@@ -184,18 +184,8 @@ function CartDrawer({
               })}
             </div>
             <div className="bag-bottom">
-              <div className="subtotal-line"><span>Subtotal</span><strong>{formatPrice(quote?.subtotalCents ?? subtotalCents(cart, productsById))}</strong></div>
+              <div className="subtotal-line"><span>Subtotal</span><strong>{formatPrice(subtotalCents(cart, productsById))}</strong></div>
               <p className="bag-note">Review your delivery details before payment.</p>
-              {quote && (
-                <p role="status" className={`quote-status ${quote.valid ? "quote-status--ok" : "quote-status--warn"}`}>
-                  {quote.valid
-                    ? "Stock and subtotal checked."
-                    : "Some items are unavailable. Please adjust your bag."}
-                </p>
-              )}
-              <button className="outline-button wide" onClick={onReview} disabled={checking || cartBusy}>
-                {checking ? "Checking availability..." : "Check stock & subtotal"} <ArrowRight size={18} />
-              </button>
               <button className="primary-button wide" onClick={onCheckout} disabled={cartBusy}>
                 Checkout <ArrowRight size={18} />
               </button>
@@ -238,18 +228,20 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [cartAdjustments, setCartAdjustments] = useState([]);
   const [toast, setToast] = useState("");
-  const [quote, setQuote] = useState(null);
-  const [checking, setChecking] = useState(false);
-  const cartRevision = useRef(0);
   const cartStartup = useRef(null);
   const cartRequest = useRef(false);
   const resumeCheckout = useRef(false);
   const [cartBusy, setCartBusy] = useState(true);
 
-  function invalidateQuote() {
-    cartRevision.current += 1;
-    setQuote(null);
-  }
+  const updateBagFromQuote = useCallback(({ items }) => {
+    const lines = new Map(items.map((line) => [line.productId, line]));
+    setProducts((current) => current.map((product) => {
+      const line = lines.get(product.id);
+      return line && line.unitPriceCents !== null
+        ? { ...product, priceCents: line.unitPriceCents, stock: line.stock }
+        : product;
+    }));
+  }, []);
 
   useEffect(() => {
     if (details) return;
@@ -340,7 +332,6 @@ export default function App() {
     if (cartBusy || cartRequest.current) return;
     cartRequest.current = true;
     setCartBusy(true);
-    invalidateQuote();
     const url = `/api/cart/items/${id}`;
     try {
       const { items } = quantity
@@ -377,7 +368,6 @@ export default function App() {
 
   async function refreshCart() {
     setCartBusy(true);
-    invalidateQuote();
     setCart([]);
     try {
       const { items } = await fetchJson("/api/cart");
@@ -399,31 +389,6 @@ export default function App() {
     await refreshCart();
     setProfileOpen(false);
     setToast("You have signed out.");
-  }
-
-  async function reviewCart() {
-    const revision = cartRevision.current;
-    setChecking(true);
-    setQuote(null);
-    try {
-      const result = await fetchJson("/api/cart/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: cart })
-      });
-      if (revision !== cartRevision.current) return;
-      setQuote(result);
-      setProducts((current) => current.map((product) => {
-        const line = result.items.find((item) => item.productId === product.id);
-        return line && line.unitPriceCents !== null
-          ? { ...product, priceCents: line.unitPriceCents, stock: line.stock }
-          : product;
-      }));
-    } catch (error) {
-      if (revision === cartRevision.current) setToast(error.message);
-    } finally {
-      setChecking(false);
-    }
   }
 
   function beginCheckout() {
@@ -460,7 +425,6 @@ export default function App() {
     setCartAdjustments([]);
     setCheckoutDraft(null);
     setCart([]);
-    invalidateQuote();
     setAuthScreen("sign-in");
   }
 
@@ -575,6 +539,7 @@ export default function App() {
         cart={cart}
         productsById={productsById}
         cartNotice={cartMergeNotice}
+        onQuote={updateBagFromQuote}
         initialAddress={checkoutDraft?.deliveryAddress ?? user.homeAddress ?? ""}
         onBack={(deliveryAddress) => {
           setCheckoutDraft({ deliveryAddress });
@@ -780,11 +745,8 @@ export default function App() {
       {cartOpen && <CartDrawer
       cart={cart}
       productsById={productsById}
-      quote={quote}
-      checking={checking}
       cartBusy={cartBusy}
       onClose={() => setCartOpen(false)}
-      onReview={reviewCart}
       onCheckout={beginCheckout}
       cartNotice={cartMergeNotice}
       onQuantity={handleQuantity}
