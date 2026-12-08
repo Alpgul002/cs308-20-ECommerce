@@ -69,6 +69,19 @@ Login/register merge the guest cart into the account cart in the session transac
 
 Sources: `backend/src/auth.js`, `authRoutes.js`, `cartRoutes.js`, `middleware.js`. Existing cart/merge ownership: former SCRUM-14 role, planning S3-25.
 
+### Saved delivery addresses
+
+The registration form sends `address` with `fullName`, `phone`, `province`, `district`, `neighborhood`, `addressLine`, and `title`. Registration saves it with the new account. The legacy `homeAddress` registration payload remains accepted and becomes a saved Home address.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| GET `/addresses` | Signed-in customer | 200 `{ addresses }` |
+| POST `/addresses` | Address fields above | 201 `{ address }` |
+| PUT `/addresses/:id` | Address fields above | 200 `{ address }` |
+| DELETE `/addresses/:id` | Address ID | 200 `{ ok: true }` |
+
+Each address has an `id` and a server-formatted `deliveryAddress`. Editing or removing an address is limited to its owner. Existing Home addresses are migrated without requiring customers to re-enter them.
+
 ## 3. Server cart and quote — IMPLEMENTED
 
 Cart routes work for guests and authenticated users; authenticated users use their own account cart. All successful cart mutations return the complete current `{ items }`, with no price fields.
@@ -127,7 +140,7 @@ Idempotency-Key: demo-checkout-0001
 }
 ```
 
-`Idempotency-Key` is mandatory, 8–100 ASCII letters/digits/`-`/`_`, unique per intentional attempt. `deliveryAddress` is optional and defaults to the current profile address; its final trimmed value must be 5–300 characters. `expectedTotalCents` is optional but should always be sent by the UI after review; when supplied it must be a safe integer and match the current server total. The server does not use it to set prices.
+`Idempotency-Key` is mandatory, 8–100 ASCII letters/digits/`-`/`_`, unique per intentional attempt. The UI sends a `deliveryAddressId` and the reviewed `deliveryAddress` from the address book. The server resolves the customer's address and snapshots it on the order. An edited, removed, or unavailable address returns 409 `delivery_address_changed` before charging. Legacy requests without an ID may still send a 5–300 character `deliveryAddress` or fall back to the profile address. `expectedTotalCents` is optional but should always be sent by the UI after review; when supplied it must be a safe integer and match the current server total. The server does not use it to set prices.
 
 Card number: string, spaces/hyphens removed, 12–19 digits passing Luhn. Holder: 2–100 trimmed characters. Month: integer 1–12; year: integer 2000–2100 and not expired by UTC month. CVC: string of 3–4 digits. Only the last four digits are stored. Use the documented test cards, never a real card: `4242424242424242` approves, `4000000000000002` declines, `4000000000009995` returns insufficient funds. Keep example expiry dates current in tests.
 
