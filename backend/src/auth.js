@@ -1,5 +1,7 @@
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
+import { addressErrors, normalizeAddress } from "../../shared/address.mjs";
+import { insertAddress, legacyAddress, streetAddress } from "./addresses.js";
 import { HttpError } from "./errors.js";
 
 export const ROLES = Object.freeze({
@@ -49,21 +51,23 @@ export function validateRegistration(body) {
   const email = normalizeEmail(body?.email);
   const name = cleanText(body?.name);
   const taxId = cleanText(body?.taxId);
-  const homeAddress = cleanText(body?.homeAddress);
+  const address = body?.address === undefined ? null : normalizeAddress(body.address);
+  const homeAddress = address ? streetAddress(address) : cleanText(body?.homeAddress);
   const password = body?.password;
   const fields = {};
   const problem = emailProblem(email);
   if (problem) fields.email = problem;
   if (name.length < 2 || name.length > 100) fields.name = "Enter your full name.";
   if (!TAX_ID_PATTERN.test(taxId)) fields.taxId = "Tax ID must contain 10 or 11 digits.";
-  if (homeAddress.length < 5 || homeAddress.length > 300) fields.homeAddress = "Enter your home address.";
+  if (address) Object.assign(fields, addressErrors(address));
+  else if (homeAddress.length < 5 || homeAddress.length > 300) fields.homeAddress = "Enter your home address.";
   if (typeof password !== "string" || password.length < 8) {
     fields.password = "Password must contain at least 8 characters.";
   } else if (Buffer.byteLength(password) > MAX_PASSWORD_BYTES) {
     fields.password = `Password must be at most ${MAX_PASSWORD_BYTES} bytes long.`;
   }
   failIfInvalid(fields);
-  return { name, email, password, taxId, homeAddress };
+  return { name, email, password, taxId, homeAddress, address };
 }
 
 export function hashPassword(password, rounds = DEFAULT_BCRYPT_ROUNDS) {
@@ -83,11 +87,14 @@ export function getUserById(db, id) {
 export async function registerCustomer(db, input, { rounds } = {}) {
   const passwordHash = await hashPassword(input.password, rounds);
   try {
-    const { lastInsertRowid } = db.prepare(`
-      INSERT INTO users (name, email, tax_id, home_address, password_hash, role)
-      VALUES (?, ?, ?, ?, ?, '${ROLES.CUSTOMER}')
-    `).run(input.name, input.email, input.taxId, input.homeAddress, passwordHash);
-    return getUserById(db, lastInsertRowid);
+    return db.transaction(() => {
+      const { lastInsertRowid } = db.prepare(`
+        INSERT INTO users (name, email, tax_id, home_address, password_hash, role)
+        VALUES (?, ?, ?, ?, ?, '${ROLES.CUSTOMER}')
+      `).run(input.name, input.email, input.taxId, input.homeAddress, passwordHash);
+      insertAddress(db, lastInsertRowid, input.address ?? legacyAddress(input.name, input.homeAddress));
+      return getUserById(db, lastInsertRowid);
+    }).immediate();
   } catch (error) {
     if (error.code === "SQLITE_CONSTRAINT_UNIQUE") {
       throw new HttpError(409, "An account with this email already exists.", {

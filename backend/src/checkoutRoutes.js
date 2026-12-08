@@ -8,11 +8,18 @@ import { getOrder } from "./orders.js";
 
 function deliveryAddressFor(req) {
   const given = req.body?.deliveryAddress;
+  const { deliveryAddressId } = req.body ?? {};
   if (given !== undefined && typeof given !== "string") {
     throw new HttpError(400, "Please check the delivery address.", { deliveryAddress: "Enter a delivery address." });
   }
+  if (deliveryAddressId !== undefined) {
+    if (!Number.isSafeInteger(deliveryAddressId) || deliveryAddressId < 1) {
+      throw new HttpError(400, "Select a saved delivery address.");
+    }
+    return given;
+  }
   const address = (given ?? req.user.homeAddress ?? "").trim();
-  if (address.length < 5 || address.length > 300) {
+  if (address.length < 5 || (given !== undefined && address.length > 300)) {
     throw new HttpError(400, "Please check the delivery address.", { deliveryAddress: "Enter a delivery address." });
   }
   return address;
@@ -53,6 +60,7 @@ export function createCheckoutRouter(db, bank) {
         idempotencyKey,
         customerName: req.user.name,
         deliveryAddress,
+        deliveryAddressId: req.body?.deliveryAddressId,
         expectedTotalCents,
         charge: ({ amountCents }) => bank.charge({ amountCents, card })
       });
