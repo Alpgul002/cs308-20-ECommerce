@@ -252,35 +252,39 @@ For an existing active product, GET `/products/p-101/feedback` is public. Missin
 {
   "likes": 0, "liked": 0, "reviews": [],
   "eligibility": { "eligible": true, "reason": null },
-  "canReview": true, "reviewReason": null, "myReviewStatus": null, "canRate": true,
+  "canReview": true, "reviewReason": null, "myReviewStatus": null, "myReview": null, "canRate": true,
   "rating": { "average": null, "count": 0, "myRating": null }
 }
 ```
 
-`liked` is currently numeric 0/1, including on review records. Each review is `{ "id": 1, "body": "Useful product.", "createdAt": "2026-11-27T12:00:00.000Z", "author": "Demo Customer", "likes": 0, "liked": 0 }`; reviews are newest ID first. Eligibility reasons are `sign_in_required`, `purchase_required`, `delivery_required` or null. Eligible means the user has an order containing this product with status `delivered` and a completed payment. Existing review changes `canReview` to false and `reviewReason` to `already_reviewed`.
+`liked` is currently numeric 0/1, including on review records. Each public review is `{ "id": 1, "body": "Useful product.", "createdAt": "2026-11-27T12:00:00.000Z", "author": "Demo Customer", "likes": 0, "liked": 0 }`. Reviews are newest ID first. Eligibility reasons are `sign_in_required`, `purchase_required`, `delivery_required` or null. Eligible means the user has an order containing this product with status `delivered` and a completed payment. A pending or approved review changes `canReview` to false and `reviewReason` to `already_reviewed`. Eligible customers can resubmit a rejected review.
 
 | Method and path | Request | Success | Expected failures |
 | --- | --- | --- | --- |
 | PUT `/products/p-101/feedback/rating` | `{ "value": 5 }` | 200 `{ "rating": { "average": 5, "count": 1, "myRating": 5 } }` | 400 noninteger/outside 1–5; 401; 403 ineligible; 404 product |
-| POST `/products/p-101/feedback/reviews` | `{ "body": "Useful product." }` | 201 `{ "ok": true, "review": { "id": 1, "status": "pending" } }` | 400 empty/>2000 trimmed characters; 401; 403 ineligible; 404 product; 409 already reviewed |
+| POST `/products/p-101/feedback/reviews` | `{ "body": "Useful product." }` | 201 `{ "ok": true, "review": { id, body, status, revision } }` | 400 empty/>2000 trimmed characters, 401, 403 ineligible, 404 product, 409 pending or approved review already exists |
+| PATCH `/products/p-101/feedback/reviews/1` | `{ "body": "Updated comment.", "revision": "<myReview.revision>" }` | 200 `{ "ok": true, "review": { id, body, status, revision } }` | 400 invalid body, 401, 403 ineligible, 404 product or owned review, 409 `review_changed` |
+| DELETE `/products/p-101/feedback/reviews/1` | `{ "revision": "<myReview.revision>" }` | 200 `{ "ok": true }` | 401, 404 product or owned review, 409 `review_changed` |
 | PUT `/products/p-101/feedback/like` | `{ "liked": true }` | 200 `{ "ok": true }` | 400 nonboolean; 401; 404 product |
 | PUT `/products/p-101/feedback/reviews/1/like` | `{ "liked": false }` | 200 `{ "ok": true }` | 400 nonboolean; 401; 404 missing product or unpublished review |
 
-Public feedback lists only approved reviews. `myReviewStatus` returns the signed-in user's
-own status, or `null` for visitors and users without a review. Rating and review writes require
-authentication and purchase eligibility. Likes require authentication. Another rating PUT
-updates the user's score without increasing the count. Ratings appear immediately and their
-average is arithmetic.
+Public feedback lists approved reviews. `myReview` contains the signed-in author's own
+`{ id, body, status, revision }` in every moderation state. `myReview` and `myReviewStatus` are
+`null` for visitors and users without a review. Resubmissions and changes to the body
+return the comment to pending. Authors can delete their own review in any state.
+Stars and comments are independent. Another rating PUT updates the user's score
+without increasing the count. Ratings appear immediately and their average is arithmetic.
 
 | Method and path | Request | Success | Expected failures |
 | --- | --- | --- | --- |
 | GET `/admin/reviews?status=pending` | Optional `status` defaults to `pending`. Pass `after=<id>` for the next page. | 200 `{ "reviews": [], "nextAfter": null }`. Up to 50 rows in ascending ID order. | 400 invalid filter or cursor; 401/403 |
-| PATCH `/admin/reviews/1` | `{ "status": "approved" }` or `{ "status": "rejected" }` | 200 `{ "review": { "id": 1, "status": "approved", "moderatedBy": 2, "moderatedAt": "2026-11-27T12:00:00.000Z" } }` | 400 invalid ID/status; 401/403; 404 missing; 409 `review_already_decided` |
+| PATCH `/admin/reviews/1` | `{ "status": "approved", "revision": "<queue entry revision>" }`. Status can also be `rejected`. | 200 `{ "review": { "id": 1, "status": "approved", "moderatedBy": 2, "moderatedAt": "2026-11-27T12:00:00.000Z" } }` | 400 invalid ID/status/revision, 401/403, 404 missing, 409 `review_already_decided` or `review_changed` |
 
 Only a product manager can use these admin routes. Each queue row has `id`, `productId`,
 `productName`, `authorId`, `author`, `body`, `createdAt`, `status`, `moderatedBy`,
-and `moderatedAt`. Migration 8 preserves earlier comments and likes and places the comments
-in the pending queue for a manager's decision.
+`moderatedAt` and `revision`. The moderation screen sends the displayed revision with
+its decision and reloads the queue on a revision conflict. The API accepts older
+moderation clients that omit the revision. Migration 11 assigns revisions to existing comments.
 
 Code for planning items S3-28, S3-29 and S3-30 is in `shopRoutes.js`, `feedback.js`,
 `reviewModerationRoutes.js` and `reviewSchema.js`.
