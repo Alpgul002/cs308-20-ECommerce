@@ -798,6 +798,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   resize: vertical;
 }
 
+.own-review {
+  border-top: 1px solid var(--border);
+  margin-top: 20px;
+  padding-top: 16px;
+}
+
+.own-review h3, .review-form p { margin: 0; }
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .published-review {
   border-top: 1px solid var(--border);
   margin-top: 16px;
