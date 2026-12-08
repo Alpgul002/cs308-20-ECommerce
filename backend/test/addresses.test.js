@@ -21,7 +21,7 @@ async function register(db, email, address = delivery) {
 test("an existing customer address survives the upgrade as a saved address", (t) => {
   const db = new Database(":memory:");
   t.after(() => db.close());
-  runMigrations(db, migrations.slice(0, -1));
+  runMigrations(db, migrations.filter(({ version }) => version < 10));
   const { lastInsertRowid } = db.prepare(`
     INSERT INTO users (name, email, tax_id, home_address, password_hash)
     VALUES ('Legacy Buyer', 'legacy@example.test', '1234567890', 'Old address in Tuzla', 'hash')
