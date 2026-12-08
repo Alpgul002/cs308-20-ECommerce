@@ -1,7 +1,7 @@
 import { addProductRatings } from "./feedback.js";
 import { createAddressTable } from "./addresses.js";
 import { addInvoiceEmailJobs } from "./invoiceEmailJobs.js";
-import { addReviewModeration } from "./reviewSchema.js";
+import { addReviewModeration, addReviewRevision } from "./reviewSchema.js";
 import { seedCatalog } from "./seed.js";
 import { addDeliveryTimestamps } from "./deliveries.js";
 import { addCheckoutColumns } from "./orderSchema.js";
@@ -94,7 +94,8 @@ export const migrations = [
   { version: 7, name: "invoice-email-jobs", up: addInvoiceEmailJobs },
   { version: 8, name: "review-moderation", up: addReviewModeration },
   { version: 9, name: "delivery-status-timestamps", up: addDeliveryTimestamps },
-  { version: 10, name: "saved-addresses", up: createAddressTable }
+  { version: 10, name: "saved-addresses", up: createAddressTable },
+  { version: 11, name: "review-revision", up: addReviewRevision }
 ];
 
 export function runMigrations(db, list = migrations) {
