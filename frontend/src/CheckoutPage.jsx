@@ -1,7 +1,6 @@
 import {
   ArrowLeft,
   CheckCircle2,
-  MapPin,
   PackageCheck,
   ShoppingBag
 } from "lucide-react";
@@ -9,24 +8,27 @@ import { useEffect, useRef, useState } from "react";
 import { sendJson } from "./api.js";
 import ProductArt from "./ProductArt.jsx";
 import { formatPrice } from "./cart.js";
+import SavedAddresses, { useSavedAddresses } from "./SavedAddresses.jsx";
 
 export default function CheckoutPage({
   user,
   cart,
   productsById,
   cartNotice,
-  initialAddress,
+  initialAddressId,
   onQuote,
   onBack,
-  onContinue
+  onContinue,
+  onSignIn
 }) {
-  const [deliveryAddress, setDeliveryAddress] = useState(initialAddress);
+  const [selectedId, setSelectedId] = useState(initialAddressId);
+  const [changingAddress, setChangingAddress] = useState(false);
+  const book = useSavedAddresses();
+  const selected = book.addresses.find((address) => address.id === selectedId) ?? book.addresses[0];
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState("");
-  const [addressError, setAddressError] = useState("");
   const [retry, setRetry] = useState(0);
   const backButton = useRef(null);
-  const addressInput = useRef(null);
 
   useEffect(() => {
     backButton.current.focus();
@@ -52,27 +54,13 @@ export default function CheckoutPage({
     };
   }, [cart, retry, onQuote]);
 
-  function continueToPayment(event) {
-    event.preventDefault();
-    if (!cart.length || !quote?.valid || error) return;
-
-    const address = deliveryAddress.trim();
-
-    const invalidAddress = address.length < 5
-      ? "Enter a delivery address of at least 5 characters."
-      : address.length > 300
-        ? "Delivery address must be 300 characters or fewer."
-        : "";
-    if (invalidAddress) {
-      setAddressError(invalidAddress);
-      addressInput.current.focus();
-      return;
-    }
-
-    setAddressError("");
+  function continueToPayment() {
+    if (!cart.length || !quote?.valid || error || !selected || changingAddress) return;
 
     onContinue({
-      deliveryAddress: address,
+      deliveryAddressId: selected.id,
+      deliveryAddress: selected.deliveryAddress,
+      deliveryAddressTitle: selected.title,
       totalCents: quote.subtotalCents
     });
   }
@@ -84,7 +72,7 @@ export default function CheckoutPage({
           type="button"
           className="login-back"
           ref={backButton}
-          onClick={() => onBack(deliveryAddress)}
+          onClick={() => onBack(selected?.id)}
         >
           <ArrowLeft size={18} />
           Back to bag
@@ -131,55 +119,13 @@ export default function CheckoutPage({
         )}
 
         {cart.length > 0 && !error && quote && (
-          <form
-            className="checkout-grid"
-            onSubmit={continueToPayment}
-            noValidate
-          >
+          <div className="checkout-grid">
             <section
               className="checkout-card"
-              aria-labelledby="delivery-title"
+              aria-label="Delivery address"
             >
-              <div className="checkout-card-title">
-                <MapPin size={20} />
-
-                <div>
-                  <p className="eyebrow">DELIVERY</p>
-                  <h2 id="delivery-title">
-                    Where should we send it?
-                  </h2>
-                </div>
-              </div>
-
-              <label className="checkout-field">
-                Full delivery address
-
-                <textarea
-                  ref={addressInput}
-                  value={deliveryAddress}
-                  rows={5}
-                  autoComplete="street-address"
-                  required
-                  aria-invalid={Boolean(addressError)}
-                  aria-describedby={
-                    addressError ? "delivery-error" : undefined
-                  }
-                  onChange={(event) => {
-                    setDeliveryAddress(event.target.value);
-                    setAddressError("");
-                  }}
-                />
-              </label>
-
-              {addressError && (
-                <p
-                  id="delivery-error"
-                  className="checkout-error"
-                  role="alert"
-                >
-                  {addressError}
-                </p>
-              )}
+              <SavedAddresses book={book} userName={user.name} selectedId={selected?.id}
+                onSelect={setSelectedId} onChanging={setChangingAddress} onSignIn={onSignIn} />
 
               <p className="checkout-help">
                 <CheckCircle2 size={15} />
@@ -257,14 +203,15 @@ export default function CheckoutPage({
 
               <button
                 className="primary-button wide"
-                type="submit"
-                disabled={!quote.valid || !cart.length}
+                type="button"
+                onClick={continueToPayment}
+                disabled={!quote.valid || !selected || changingAddress}
               >
                 Continue to payment
                 <PackageCheck size={18} />
               </button>
             </aside>
-          </form>
+          </div>
         )}
       </div>
     </main>

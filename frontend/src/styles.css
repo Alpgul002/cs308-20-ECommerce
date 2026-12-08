@@ -559,18 +559,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border: 0;
 }
 
-.registration-fields .login-input textarea {
-  width: 100%;
-  padding: 12px 0;
-  resize: vertical;
-  border: 0;
-  outline: 0;
-  color: var(--ink);
-  background: transparent;
-  font: inherit;
-  font-weight: 400;
-}
-
 .registration-hint {
   display: block;
   margin-top: 6px;
@@ -1010,6 +998,104 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.profile-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.profile-addresses { margin-top: 24px; scroll-margin-top: 24px; }
+
+.address-book-title { margin-bottom: 18px; }
+.address-book-title h2 { margin: 0; }
+
+.saved-address-list,
+.address-registration {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.address-registration legend {
+  margin: 8px 0 12px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.address-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+
+.address-fields-wide { grid-column: 1 / -1; }
+.address-fields textarea { min-height: 76px; }
+.address-field-error { margin: 6px 0 0; color: #a52a37; font-size: 13px; }
+
+.saved-address {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fbfaff;
+}
+
+.saved-address--selected {
+  border-color: var(--purple);
+  background: #f4efff;
+}
+
+.saved-address-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+label.saved-address-choice { cursor: pointer; }
+.saved-address-choice input { margin: 3px 0 0; accent-color: var(--purple); }
+.saved-address-choice strong { display: block; margin-bottom: 4px; font-size: 14px; }
+.saved-address-choice span span, .address-note { color: var(--muted); font-size: 13px; }
+.saved-address-choice span span { display: block; white-space: pre-wrap; }
+.address-note { margin: 0; }
+
+.saved-address-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.saved-address-actions .text-action {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.address-add { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; }
+
+.saved-address-form {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.saved-address-form h3 { margin: 0 0 14px; font-size: 16px; }
+
+@media (max-width: 480px) {
+  .address-fields { grid-template-columns: 1fr; }
 }
 
 .payment-cancel { margin-top: 10px; }

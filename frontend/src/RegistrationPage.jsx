@@ -1,16 +1,16 @@
 import { ArrowLeft, UserRoundPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import AddressFields from "./AddressFields.jsx";
 import { readRegistration, validateRegistration } from "./registration.js";
 
-function RegistrationField({ name, label, error, hint, multiline, ...props }) {
-  const Input = multiline ? "textarea" : "input";
+function RegistrationField({ name, label, error, hint, ...props }) {
   const fieldId = `register-${name}`;
   const description = [hint && `${fieldId}-hint`, error && `${fieldId}-error`].filter(Boolean).join(" ");
   return (
     <div>
       <label htmlFor={fieldId}>{label}</label>
       <span className="login-input">
-        <Input {...props} id={fieldId} name={name} required aria-invalid={Boolean(error)}
+        <input {...props} id={fieldId} name={name} required aria-invalid={Boolean(error)}
           aria-describedby={description || undefined} />
       </span>
       {hint && <small className="registration-hint" id={`${fieldId}-hint`}>{hint}</small>}
@@ -89,8 +89,10 @@ export default function RegistrationPage({ onBack, onCancel, onSubmit }) {
                   hint="Use at least 8 characters. Maximum 72 bytes." error={errors.password} />
                 <RegistrationField name="taxId" label="Tax ID" inputMode="numeric" autoComplete="off"
                   maxLength={11} hint="Enter 10 or 11 digits." error={errors.taxId} />
-                <RegistrationField name="homeAddress" label="Home address" multiline autoComplete="street-address"
-                  rows={3} maxLength={300} error={errors.homeAddress} />
+              </fieldset>
+              <fieldset className="address-registration" disabled={submitting}>
+                <legend>Delivery address</legend>
+                <AddressFields address={{ title: "Home" }} errors={errors} useAccountName />
               </fieldset>
               {requestError && <p className="login-error" role="alert">{requestError}</p>}
               <div className="registration-actions">
