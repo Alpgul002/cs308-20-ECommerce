@@ -1150,3 +1150,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .invoice-same-address { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
 .invoice-same-address input { width: 17px; height: 17px; accent-color: var(--purple); }
 .invoice-details .checkout-field textarea { min-height: 80px; }
+
+/* SCRUM-45: on-screen invoice with the same layout as the PDF */
+.formal-invoice { display: grid; gap: 18px; margin-top: 4px; padding: clamp(16px, 3vw, 26px); border: 1px solid var(--border); border-radius: 16px; background: #fff; }
+.formal-invoice-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.formal-invoice-head h3 { margin: 0; font-size: 26px; letter-spacing: -.03em; }
+.formal-invoice-head .eyebrow { margin: 4px 0 0; }
+.formal-invoice-brand { font-size: 20px; gap: 7px; }
+.formal-invoice-brand .brand-symbol { width: 20px; height: 20px; grid-template-columns: repeat(2, 7px); grid-template-rows: repeat(2, 7px); gap: 3px; }
+.formal-invoice .invoice-metadata { margin: 0; }
+.formal-invoice-parties { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.formal-invoice-party { display: grid; gap: 2px; align-content: start; font-size: 13px; color: var(--muted); }
+.formal-invoice-party h4 { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.formal-invoice-party strong { color: var(--ink); font-size: 14px; }
+.formal-invoice-table { overflow-x: auto; }
+.formal-invoice-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.formal-invoice-table th, .formal-invoice-table td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+.formal-invoice-table thead th { color: var(--muted); font-size: 12px; font-weight: 600; border-bottom-color: var(--ink); }
+.formal-invoice-table :is(thead th, tbody th):first-child { text-align: left; white-space: normal; }
+.formal-invoice-table tbody th { font-weight: 600; }
+.formal-invoice-totals { display: grid; gap: 6px; justify-self: end; width: min(100%, 320px); margin: 0; font-size: 13px; }
+.formal-invoice-totals > div { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
+.formal-invoice-totals dd { margin: 0; }
+.formal-invoice-grand { padding-top: 8px; border-top: 1px solid var(--border); color: var(--ink) !important; font-size: 16px; font-weight: 800; }
+.formal-invoice-note { margin: 0; color: var(--muted); font-size: 12px; }
