@@ -153,6 +153,13 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
               <h2 id="payment-summary">Deliver to</h2>
             </div>
             <p className="checkout-address">{draft.deliveryAddress}</p>
+            {draft.invoice && (
+              <p className="payment-invoice-summary">
+                {draft.invoice.type === "corporate"
+                  ? `Corporate invoice: ${draft.invoice.name.trim()}`
+                  : `Individual invoice: ${draft.invoice.name.trim() || "account name"}`}
+              </p>
+            )}
             <div className="checkout-total">
               <span>Total</span><strong>{formatPrice(draft.totalCents)}</strong>
             </div>

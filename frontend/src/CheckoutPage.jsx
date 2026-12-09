@@ -7,8 +7,10 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { sendJson } from "./api.js";
+import InvoiceDetailsFields from "./InvoiceDetailsFields.jsx";
 import ProductArt from "./ProductArt.jsx";
 import { formatPrice } from "./cart.js";
+import { EMPTY_INVOICE, validateInvoiceDraft } from "./invoiceDetails.js";
 
 export default function CheckoutPage({
   user,
@@ -16,6 +18,7 @@ export default function CheckoutPage({
   productsById,
   cartNotice,
   initialAddress,
+  initialInvoice = EMPTY_INVOICE,
   onQuote,
   onBack,
   onContinue
@@ -24,6 +27,11 @@ export default function CheckoutPage({
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState("");
   const [addressError, setAddressError] = useState("");
+  const [invoice, setInvoice] = useState(initialInvoice);
+  const [invoiceErrors, setInvoiceErrors] = useState({});
+  const invoiceInputs = {
+    invoiceName: useRef(null), invoiceTaxId: useRef(null), invoiceTaxOffice: useRef(null)
+  };
   const [retry, setRetry] = useState(0);
   const backButton = useRef(null);
   const addressInput = useRef(null);
@@ -71,8 +79,17 @@ export default function CheckoutPage({
 
     setAddressError("");
 
+    const errors = validateInvoiceDraft(invoice, user.name);
+    setInvoiceErrors(errors);
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      invoiceInputs[firstError].current?.focus();
+      return;
+    }
+
     onContinue({
       deliveryAddress: address,
+      invoice,
       totalCents: quote.subtotalCents
     });
   }
@@ -84,7 +101,7 @@ export default function CheckoutPage({
           type="button"
           className="login-back"
           ref={backButton}
-          onClick={() => onBack(deliveryAddress)}
+          onClick={() => onBack(deliveryAddress, invoice)}
         >
           <ArrowLeft size={18} />
           Back to bag
@@ -180,6 +197,18 @@ export default function CheckoutPage({
                   {addressError}
                 </p>
               )}
+
+              <h3 className="invoice-details-title">Invoice details</h3>
+              <InvoiceDetailsFields
+                value={invoice}
+                accountName={user.name}
+                errors={invoiceErrors}
+                fieldRefs={invoiceInputs}
+                onChange={(next) => {
+                  setInvoice(next);
+                  setInvoiceErrors({});
+                }}
+              />
 
               <p className="checkout-help">
                 <CheckCircle2 size={15} />
