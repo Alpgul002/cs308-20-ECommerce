@@ -18,6 +18,6 @@ export default function ConnectedProductPage({ productId, onLoaded, onBack, ...p
         <div className="detail-actions"><button className="outline-button" onClick={onBack}>Back to products</button>
           {result.error.status !== 404 && <button className="primary-button" onClick={() => setRetry((n) => n + 1)}>Try again</button>}</div>
       </main>
-      : <ProductDetailsPage {...props} product={result.data.product} onBack={onBack} onRefresh={() => setRetry((n) => n + 1)} />}
+      : <ProductDetailsPage {...props} product={result.data.product} onBack={onBack} />}
   </>;
 }
