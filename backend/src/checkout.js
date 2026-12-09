@@ -1,4 +1,5 @@
 import { HttpError } from "./errors.js";
+import { VAT_RATE_PERCENT } from "./invoiceDetails.js";
 import { queueInvoiceEmail } from "./invoiceEmailJobs.js";
 
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
@@ -32,7 +33,9 @@ function readCartLines(db, userId) {
  * before anything is written, so a declined payment never touches stock or orders.
  * The mock bank is synchronous; a real, asynchronous bank would need authorize/capture.
  */
-export function placeOrder(db, { userId, idempotencyKey, customerName, deliveryAddress, expectedTotalCents, charge }) {
+export function placeOrder(db, { userId, idempotencyKey, customerName, deliveryAddress, invoice, expectedTotalCents, charge }) {
+  // Without explicit details the invoice goes to the buyer at the delivery address.
+  const billing = invoice ?? { type: "individual", name: customerName, taxId: null, taxOffice: null, address: deliveryAddress };
   return db.transaction(() => {
     // A retry with the same key returns the first outcome and never charges again.
     const previous = findAttempt(db, userId, idempotencyKey);
@@ -81,9 +84,11 @@ export function placeOrder(db, { userId, idempotencyKey, customerName, deliveryA
     }
 
     const orderId = Number(db.prepare(`
-      INSERT INTO orders (user_id, status, total_cents, customer_name, delivery_address)
-      VALUES (?, 'processing', ?, ?, ?)
-    `).run(userId, totalCents, customerName, deliveryAddress).lastInsertRowid);
+      INSERT INTO orders (user_id, status, total_cents, customer_name, delivery_address,
+        invoice_type, billing_name, billing_tax_id, billing_tax_office, billing_address, vat_rate_percent)
+      VALUES (?, 'processing', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(userId, totalCents, customerName, deliveryAddress,
+      billing.type, billing.name, billing.taxId, billing.taxOffice, billing.address, VAT_RATE_PERCENT).lastInsertRowid);
     const addItem = db.prepare(`
       INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, quantity) VALUES (?, ?, ?, ?, ?)
     `);
