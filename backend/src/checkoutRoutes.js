@@ -3,6 +3,7 @@ import { ROLES } from "./auth.js";
 import { IDEMPOTENCY_KEY_PATTERN, findAttempt, placeOrder } from "./checkout.js";
 import { validateCard } from "./bank.js";
 import { HttpError } from "./errors.js";
+import { invoiceDetailsFrom } from "./invoiceDetails.js";
 import { requireRole } from "./middleware.js";
 import { getOrder } from "./orders.js";
 
@@ -44,6 +45,7 @@ export function createCheckoutRouter(db, bank) {
       throw new HttpError(400, "expectedTotalCents must be a whole number of cents.");
     }
     const deliveryAddress = deliveryAddressFor(req);
+    const invoice = invoiceDetailsFrom(req.body?.invoice, { accountName: req.user.name, deliveryAddress });
     const card = validateCard(req.body?.payment);
 
     let result;
@@ -53,6 +55,7 @@ export function createCheckoutRouter(db, bank) {
         idempotencyKey,
         customerName: req.user.name,
         deliveryAddress,
+        invoice,
         expectedTotalCents,
         charge: ({ amountCents }) => bank.charge({ amountCents, card })
       });

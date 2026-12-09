@@ -3,12 +3,16 @@ import { fetchJson } from "./api.js";
 export async function loadInvoice(orderId, signal) {
   const { invoice } = await fetchJson(`/api/orders/${orderId}/invoice`, { signal });
   if (!invoice) return null;
-  const { number, orderId: id, issuedAt, deliveryAddress, totalCents, currency, items } = invoice;
+  const { number, orderId: id, issuedAt, deliveryAddress, totalCents, currency, items, seller, buyer, vat } = invoice;
   return {
     number, orderId: id, issuedAt, deliveryAddress, totalCents, currency,
     items: items.map(({ productId, name, quantity, unitPriceCents, lineTotalCents }) => ({
       productId, name, quantity, unitPriceCents, lineTotalCents
-    }))
+    })),
+    // SCRUM-45: only the fields a formal invoice prints. Payment and card data stay out.
+    ...(seller && { seller: { name: seller.name, address: seller.address, taxOffice: seller.taxOffice, taxId: seller.taxId } }),
+    ...(buyer && { buyer: { type: buyer.type, name: buyer.name, taxId: buyer.taxId, taxOffice: buyer.taxOffice, address: buyer.address } }),
+    ...(vat && { vat: { ratePercent: vat.ratePercent, netCents: vat.netCents, vatCents: vat.vatCents } })
   };
 }
 

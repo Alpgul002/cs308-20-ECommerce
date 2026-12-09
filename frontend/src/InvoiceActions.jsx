@@ -3,36 +3,89 @@ import { downloadInvoice, loadInvoice } from "./invoice.js";
 
 const invoiceDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
+const typeLabel = { individual: "Individual invoice", corporate: "Corporate invoice" };
+
+function Party({ title, lines }) {
+  return (
+    <div className="formal-invoice-party">
+      <h4>{title}</h4>
+      <strong>{lines[0]}</strong>
+      {lines.slice(1).filter(Boolean).map((line) => <span key={line}>{line}</span>)}
+    </div>
+  );
+}
+
+// SCRUM-45: the same layout as the PDF invoice, built from the invoice JSON.
 function InvoiceDetails({ invoice }) {
   const money = new Intl.NumberFormat("en-US", { style: "currency", currency: invoice.currency });
   const price = (cents) => Number.isSafeInteger(cents) ? money.format(cents / 100) : "Unavailable";
+  const { seller, buyer, vat } = invoice;
+  const corporate = buyer?.type === "corporate";
+  const shipTo = !buyer || invoice.deliveryAddress !== buyer.address;
 
   return (
-    <>
+    <article className="formal-invoice">
+      <header className="formal-invoice-head">
+        <div>
+          <h3>Invoice</h3>
+          {buyer && <p className="eyebrow">{typeLabel[buyer.type] ?? typeLabel.individual}</p>}
+        </div>
+        <span className="brand formal-invoice-brand" aria-label="Orbit Store">
+          <span className="brand-symbol" aria-hidden="true"><span /><span /><span /><span /></span>
+          <span aria-hidden="true">orbit<span className="brand-period">.</span></span>
+        </span>
+      </header>
       <dl className="invoice-metadata">
         <div><dt>Invoice number</dt><dd>{invoice.number}</dd></div>
+        <div><dt>Date of issue</dt><dd><time dateTime={invoice.issuedAt}>{invoiceDate.format(new Date(invoice.issuedAt))}</time></dd></div>
         <div><dt>Order number</dt><dd>#{invoice.orderId}</dd></div>
-        <div><dt>Invoice date</dt><dd><time dateTime={invoice.issuedAt}>{invoiceDate.format(new Date(invoice.issuedAt))}</time></dd></div>
-        <div><dt>Delivery address</dt><dd className="checkout-address">{invoice.deliveryAddress || "Address unavailable"}</dd></div>
       </dl>
+      <div className="formal-invoice-parties">
+        {seller && <Party title="From" lines={[seller.name, seller.address, `Tax office: ${seller.taxOffice}`, `VKN: ${seller.taxId}`]} />}
+        {buyer && (
+          <Party title="Bill to" lines={[
+            buyer.name, buyer.address,
+            corporate && `Tax office: ${buyer.taxOffice}`,
+            buyer.taxId && `${corporate ? "VKN" : "TCKN"}: ${buyer.taxId}`
+          ]} />
+        )}
+        {shipTo && (
+          <div className="formal-invoice-party">
+            <h4>{buyer ? "Ship to" : "Delivery address"}</h4>
+            <span className="checkout-address">{invoice.deliveryAddress || "Address unavailable"}</span>
+          </div>
+        )}
+      </div>
       {invoice.items.length ? (
-        <ul className="invoice-items" aria-label="Invoiced products">
-          {invoice.items.map((item) => (
-            <li key={item.productId}>
-              <strong>{item.name}</strong>
-              <dl className="invoice-metadata">
-                <div><dt>Quantity</dt><dd>{item.quantity}</dd></div>
-                <div><dt>Unit price</dt><dd>{price(item.unitPriceCents)}</dd></div>
-                {Number.isSafeInteger(item.lineTotalCents) && (
-                  <div><dt>Line total</dt><dd>{price(item.lineTotalCents)}</dd></div>
-                )}
-              </dl>
-            </li>
-          ))}
-        </ul>
+        <div className="formal-invoice-table">
+          <table aria-label="Invoiced products">
+            <thead>
+              <tr><th scope="col">Description</th><th scope="col">Quantity</th><th scope="col">Unit price</th>
+                {vat && <th scope="col">VAT</th>}<th scope="col">Amount</th></tr>
+            </thead>
+            <tbody>
+              {invoice.items.map((item) => (
+                <tr key={item.productId}>
+                  <th scope="row">{item.name}</th>
+                  <td>{item.quantity}</td>
+                  <td>{price(item.unitPriceCents)}</td>
+                  {vat && <td>{vat.ratePercent}%</td>}
+                  <td>{Number.isSafeInteger(item.lineTotalCents) ? price(item.lineTotalCents) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : <p>No invoice items available.</p>}
-      <div className="checkout-total"><span>Invoice total</span><strong>{price(invoice.totalCents)}</strong></div>
-    </>
+      <dl className="formal-invoice-totals">
+        {vat && <>
+          <div><dt>Total excluding VAT</dt><dd>{price(vat.netCents)}</dd></div>
+          <div><dt>VAT ({vat.ratePercent}% on {price(vat.netCents)})</dt><dd>{price(vat.vatCents)}</dd></div>
+        </>}
+        <div className="formal-invoice-grand"><dt>Total</dt><dd>{price(invoice.totalCents)}</dd></div>
+      </dl>
+      {vat && <p className="formal-invoice-note">Prices include {vat.ratePercent}% VAT.</p>}
+    </article>
   );
 }
 

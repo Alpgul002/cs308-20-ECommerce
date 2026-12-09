@@ -1,4 +1,5 @@
 import { fetchJson } from "./api.js";
+import { invoicePayload } from "./invoiceDetails.js";
 
 export const TEST_CARDS = {
   "4242424242424242": "Approved",
@@ -27,6 +28,7 @@ export async function placeMockOrder(draft, payment, key) {
     headers: { "Content-Type": "application/json", "Idempotency-Key": key },
     body: JSON.stringify({
       deliveryAddress: draft.deliveryAddress,
+      invoice: draft.invoice ? invoicePayload(draft.invoice) : undefined,
       expectedTotalCents: draft.totalCents,
       payment
     })

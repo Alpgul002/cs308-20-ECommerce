@@ -123,11 +123,17 @@ Idempotency-Key: demo-checkout-0001
     "expiryMonth": 12, "expiryYear": 2030, "cvc": "123"
   },
   "deliveryAddress": "1 Example Street, Test City",
+  "invoice": {
+    "type": "corporate", "name": "Example Bilisim Ltd. Sti.",
+    "taxId": "1234567890", "taxOffice": "Kadikoy", "billingAddress": null
+  },
   "expectedTotalCents": 25998
 }
 ```
 
 `Idempotency-Key` is mandatory, 8–100 ASCII letters/digits/`-`/`_`, unique per intentional attempt. `deliveryAddress` is optional and defaults to the current profile address; its final trimmed value must be 5–300 characters. `expectedTotalCents` is optional but should always be sent by the UI after review; when supplied it must be a safe integer and match the current server total. The server does not use it to set prices.
+
+`invoice` (SCRUM-45) is optional. Left out, the invoice is individual, issued to the account name at the delivery address. `type` is `individual` (default) or `corporate`. Individual: `name` defaults to the account name (2–100 characters); `taxId` is an optional TCKN of 11 digits not starting with 0. Corporate: `name` is the company title (2–150), `taxId` a VKN of exactly 10 digits and `taxOffice` 2–100 characters, all required. `billingAddress` null or missing means "same as delivery"; otherwise 5–300 characters. Errors are 400 with `fields` keys `invoiceType`, `invoiceName`, `invoiceTaxId`, `invoiceTaxOffice`, `billingAddress`; nothing is charged or written. The details are stored on the order as a snapshot.
 
 Card number: string, spaces/hyphens removed, 12–19 digits passing Luhn. Holder: 2–100 trimmed characters. Month: integer 1–12; year: integer 2000–2100 and not expired by UTC month. CVC: string of 3–4 digits. Only the last four digits are stored. Use the documented test cards, never a real card: `4242424242424242` approves, `4000000000000002` declines, `4000000000009995` returns insufficient funds. Keep example expiry dates current in tests.
 
@@ -208,10 +214,15 @@ Invoice response example:
     "deliveryAddress": "1 Example Street, Test City",
     "items": [{ "productId": "p-101", "name": "Example Headphones", "unitPriceCents": 12999, "quantity": 2, "lineTotalCents": 25998 }],
     "totalCents": 25998, "currency": "USD",
+    "seller": { "name": "Orbit Store Elektronik A.Ş.", "address": "...", "taxOffice": "Tuzla", "taxId": "6400000027", "email": "billing@orbit.test" },
+    "buyer": { "type": "individual", "name": "Demo Customer", "taxId": null, "taxOffice": null, "address": "1 Example Street, Test City" },
+    "vat": { "pricesIncludeVat": true, "ratePercent": 20, "netCents": 21665, "vatCents": 4333 },
     "payment": { "status": "completed", "amountCents": 25998, "cardLast4": "4242" }
   }
 }
 ```
+
+`seller`, `buyer` and `vat` were added in SCRUM-45. Catalog prices include VAT; `vat` only shows the VAT contained in `totalCents`, and `netCents + vatCents` always equals it. Orders placed before migration 10 report an individual buyer with the original name and delivery address.
 
 Order name/address/product names/prices are purchase-time snapshots. Invoice email is currently read from the user's present database record, **not snapshotted**. The browser reads the invoice number from this JSON, displays the purchase snapshot, and links to the PDF attachment from both confirmation and paid order history.
 
