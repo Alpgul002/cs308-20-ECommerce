@@ -30,7 +30,7 @@ export default function CheckoutPage({
   const [invoice, setInvoice] = useState(initialInvoice);
   const [invoiceErrors, setInvoiceErrors] = useState({});
   const invoiceInputs = {
-    invoiceName: useRef(null), invoiceTaxId: useRef(null), invoiceTaxOffice: useRef(null)
+    invoiceName: useRef(null), invoiceTaxId: useRef(null), invoiceTaxOffice: useRef(null), billingAddress: useRef(null)
   };
   const [retry, setRetry] = useState(0);
   const backButton = useRef(null);

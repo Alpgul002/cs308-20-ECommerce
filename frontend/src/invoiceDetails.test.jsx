@@ -31,9 +31,9 @@ describe("invoice details validation", () => {
 
 describe("invoice payload", () => {
   it("leaves out empty optional fields of an individual invoice", () => {
-    expect(invoicePayload(EMPTY_INVOICE)).toEqual({ type: "individual" });
+    expect(invoicePayload(EMPTY_INVOICE)).toEqual({ type: "individual", billingAddress: null });
     expect(invoicePayload({ ...EMPTY_INVOICE, name: " Ayse  Yilmaz ", taxId: "100 000 00146" }))
-      .toEqual({ type: "individual", name: "Ayse Yilmaz", taxId: "10000000146" });
+      .toEqual({ type: "individual", name: "Ayse Yilmaz", taxId: "10000000146", billingAddress: null });
   });
 
   it("sends tidy corporate details with the checkout request", async () => {
@@ -41,9 +41,19 @@ describe("invoice payload", () => {
     vi.stubGlobal("fetch", fetch);
     await placeMockOrder({ deliveryAddress: "27 Test Street", totalCents: 100, invoice: corporate }, { cardNumber: "x" }, "key-0001");
     expect(JSON.parse(fetch.mock.calls[0][1].body).invoice).toEqual({
-      type: "corporate", name: "Yilmaz Bilisim Ltd.", taxId: "1234567890", taxOffice: "Kadikoy"
+      type: "corporate", name: "Yilmaz Bilisim Ltd.", taxId: "1234567890", taxOffice: "Kadikoy", billingAddress: null
     });
     vi.unstubAllGlobals();
+  });
+});
+
+describe("billing address", () => {
+  it("bills the delivery address unless a separate address is entered", () => {
+    expect(validateInvoiceDraft({ ...corporate, sameAsDelivery: true, billingAddress: "" }, "Ayse")).toEqual({});
+    expect(validateInvoiceDraft({ ...corporate, sameAsDelivery: false, billingAddress: "abc" }, "Ayse"))
+      .toEqual({ billingAddress: "Enter a billing address of 5 to 300 characters." });
+    expect(invoicePayload({ ...corporate, sameAsDelivery: false, billingAddress: "  Ataturk Cad. 5, Besiktas " }).billingAddress)
+      .toBe("Ataturk Cad. 5, Besiktas");
   });
 });
 
@@ -64,7 +74,9 @@ describe("invoice details fields", () => {
 
   function Harness({ errors = {} }) {
     const [value, setValue] = useState(EMPTY_INVOICE);
-    const refs = { invoiceName: { current: null }, invoiceTaxId: { current: null }, invoiceTaxOffice: { current: null } };
+    const refs = {
+      invoiceName: { current: null }, invoiceTaxId: { current: null }, invoiceTaxOffice: { current: null }, billingAddress: { current: null }
+    };
     return <InvoiceDetailsFields value={value} onChange={setValue} errors={errors} accountName="Ayse Yilmaz" fieldRefs={refs} />;
   }
   const labels = () => [...container.querySelectorAll("label.checkout-field")].map((label) => label.firstChild.textContent);
@@ -76,6 +88,14 @@ describe("invoice details fields", () => {
 
     await act(async () => container.querySelector('input[value="corporate"]').click());
     expect(labels()).toEqual(["Company title", "Tax number (VKN)", "Tax office"]);
+  });
+
+  it("opens a billing address field only when it differs from the delivery address", async () => {
+    await act(async () => root.render(<Harness />));
+    expect(container.querySelector("textarea")).toBeNull();
+    await act(async () => container.querySelector('input[type="checkbox"]').click());
+    expect(labels()).toContain("Billing address");
+    expect(container.querySelector("textarea")).not.toBeNull();
   });
 
   it("shows field errors next to the matching input", async () => {

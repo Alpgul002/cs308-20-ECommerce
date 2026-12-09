@@ -2,7 +2,9 @@
 // backend/src/invoiceDetails.js; the server checks them again, so this is only for
 // quick feedback. Error keys match the API's `fields` keys.
 
-export const EMPTY_INVOICE = Object.freeze({ type: "individual", name: "", taxId: "", taxOffice: "" });
+export const EMPTY_INVOICE = Object.freeze({
+  type: "individual", name: "", taxId: "", taxOffice: "", sameAsDelivery: true, billingAddress: ""
+});
 
 const tidy = (value) => (value ?? "").replace(/\s+/gu, " ").trim();
 const digits = (value) => tidy(value).replace(/ /gu, "");
@@ -23,16 +25,26 @@ export function validateInvoiceDraft(draft, accountName) {
       errors.invoiceTaxId = "A Turkish ID number (TCKN) has 11 digits and does not start with 0.";
     }
   }
+  if (draft.sameAsDelivery === false) {
+    const address = (draft.billingAddress ?? "").trim();
+    if (address.length < 5 || address.length > 300) errors.billingAddress = "Enter a billing address of 5 to 300 characters.";
+  }
   return errors;
 }
+
+// null tells the server to bill the delivery address.
+const billingAddressOf = (draft) => (draft.sameAsDelivery === false ? (draft.billingAddress ?? "").trim() : null);
 
 // The `invoice` object sent with POST /api/checkout. Empty optional fields are left out,
 // so an individual invoice without extra details falls back to the account name.
 export function invoicePayload(draft) {
   if (draft.type === "corporate") {
-    return { type: "corporate", name: tidy(draft.name), taxId: digits(draft.taxId), taxOffice: tidy(draft.taxOffice) };
+    return {
+      type: "corporate", name: tidy(draft.name), taxId: digits(draft.taxId), taxOffice: tidy(draft.taxOffice),
+      billingAddress: billingAddressOf(draft)
+    };
   }
-  const payload = { type: "individual" };
+  const payload = { type: "individual", billingAddress: billingAddressOf(draft) };
   if (tidy(draft.name)) payload.name = tidy(draft.name);
   if (digits(draft.taxId)) payload.taxId = digits(draft.taxId);
   return payload;
