@@ -48,13 +48,13 @@ export function useRemote(url, retry = 0, delay = 0) {
     if (!url) return;
     const controller = new AbortController();
     let active = true;
-    setState({ url, data: null, error: null, loading: true });
+    setState({ url, retry, data: null, error: null, loading: true });
     const timer = setTimeout(() => {
       fetchJson(url, { signal: controller.signal })
-        .then((data) => { if (active) setState({ url, data, error: null, loading: false }); })
-        .catch((error) => { if (active) setState({ url, data: null, error, loading: false }); });
+        .then((data) => { if (active) setState({ url, retry, data, error: null, loading: false }); })
+        .catch((error) => { if (active) setState({ url, retry, data: null, error, loading: false }); });
     }, delay);
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [url, retry, delay]);
-  return url && state.url === url ? state : { data: null, error: null, loading: Boolean(url) };
+  return url && state.url === url && state.retry === retry ? state : { data: null, error: null, loading: Boolean(url) };
 }

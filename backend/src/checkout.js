@@ -1,9 +1,11 @@
 import { HttpError } from "./errors.js";
+import { getAddress } from "./addresses.js";
+import { VAT_RATE_PERCENT, invoiceDetailsFrom } from "./invoiceDetails.js";
 import { queueInvoiceEmail } from "./invoiceEmailJobs.js";
 
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
 
-function findAttempt(db, userId, idempotencyKey) {
+export function findAttempt(db, userId, idempotencyKey) {
   const row = db.prepare(`
     SELECT outcome, order_id AS orderId, decline_reason AS declineReason
     FROM checkout_attempts WHERE user_id = ? AND idempotency_key = ?
@@ -32,12 +34,26 @@ function readCartLines(db, userId) {
  * before anything is written, so a declined payment never touches stock or orders.
  * The mock bank is synchronous; a real, asynchronous bank would need authorize/capture.
  */
-export function placeOrder(db, { userId, idempotencyKey, customerName, deliveryAddress, expectedTotalCents, charge }) {
+export function placeOrder(db, {
+  userId, idempotencyKey, customerName, deliveryAddress, deliveryAddressId, invoice, expectedTotalCents, charge
+}) {
   return db.transaction(() => {
     // A retry with the same key returns the first outcome and never charges again.
     const previous = findAttempt(db, userId, idempotencyKey);
     if (previous) return { ...previous, replayed: true };
 
+    let addressSnapshot = deliveryAddress;
+    if (deliveryAddressId !== undefined) {
+      const address = getAddress(db, userId, deliveryAddressId);
+      if (!address || (deliveryAddress !== undefined && deliveryAddress !== address.deliveryAddress)) {
+        throw new HttpError(409, "The saved address changed or is no longer available. Review your delivery before paying.", undefined, {
+          code: "delivery_address_changed"
+        });
+      }
+      addressSnapshot = address.deliveryAddress;
+    }
+
+    const billing = invoiceDetailsFrom(invoice, { accountName: customerName, deliveryAddress: addressSnapshot });
     const lines = readCartLines(db, userId);
     if (!lines.length) throw new HttpError(400, "Your bag is empty.");
 
@@ -81,9 +97,11 @@ export function placeOrder(db, { userId, idempotencyKey, customerName, deliveryA
     }
 
     const orderId = Number(db.prepare(`
-      INSERT INTO orders (user_id, status, total_cents, customer_name, delivery_address)
-      VALUES (?, 'processing', ?, ?, ?)
-    `).run(userId, totalCents, customerName, deliveryAddress).lastInsertRowid);
+      INSERT INTO orders (user_id, status, total_cents, customer_name, delivery_address,
+        invoice_type, billing_name, billing_tax_id, billing_tax_office, billing_address, vat_rate_percent)
+      VALUES (?, 'processing', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(userId, totalCents, customerName, addressSnapshot,
+      billing.type, billing.name, billing.taxId, billing.taxOffice, billing.address, VAT_RATE_PERCENT).lastInsertRowid);
     const addItem = db.prepare(`
       INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, quantity) VALUES (?, ?, ?, ?, ?)
     `);

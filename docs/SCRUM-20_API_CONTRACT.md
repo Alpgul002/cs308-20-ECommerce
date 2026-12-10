@@ -1,6 +1,6 @@
-# SCRUM-20: Sprint 3 API contract — review draft
+# SCRUM-20 Sprint 3 API contract
 
-Status: prepared from the merged integration sources on 2026-11-27. **Team agreement is pending. This document is not a sign-off or evidence that the whole sprint is complete.** Examples use fictional data and the existing mock bank only.
+Updated 4 December 2026 against the demo candidate. The frontend and backend owners still need to record their agreement. Examples use fictional data and the mock bank.
 
 `SCRUM-20` is the current Jira task for the shared API/error contract. It corresponds to planning item **S3-14**, owned by the former **SCRUM-12 role**. Planning IDs such as **S3-20** are different: S3-20/S3-21/S3-22 describe the former SCRUM-13 role's checkout/payment/order implementation. Their existing implementation and `docs/S3_CHECKOUT_ORDERS_API.md` retain that attribution.
 
@@ -69,6 +69,19 @@ Login/register merge the guest cart into the account cart in the session transac
 
 Sources: `backend/src/auth.js`, `authRoutes.js`, `cartRoutes.js`, `middleware.js`. Existing cart/merge ownership: former SCRUM-14 role, planning S3-25.
 
+### Saved delivery addresses
+
+The registration form sends `address` with `fullName`, `phone`, `province`, `district`, `neighborhood`, `addressLine`, and `title`. Registration saves it with the new account. The legacy `homeAddress` registration payload remains accepted and becomes a saved Home address.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| GET `/addresses` | Signed-in customer | 200 `{ addresses }` |
+| POST `/addresses` | Address fields above | 201 `{ address }` |
+| PUT `/addresses/:id` | Address fields above | 200 `{ address }` |
+| DELETE `/addresses/:id` | Address ID | 200 `{ ok: true }` |
+
+Each address has an `id` and a server-formatted `deliveryAddress`. Editing or removing an address is limited to its owner. Existing Home addresses are migrated without requiring customers to re-enter them.
+
 ## 3. Server cart and quote — IMPLEMENTED
 
 Cart routes work for guests and authenticated users; authenticated users use their own account cart. All successful cart mutations return the complete current `{ items }`, with no price fields.
@@ -106,7 +119,7 @@ A missing-product quote line has `available: false`, `reason: "Product not found
 
 Sources: `backend/src/cartRoutes.js`, `catalog.js`, `app.js`.
 
-## 4. Checkout and replay — IMPLEMENTED BACKEND
+## 4. Checkout, confirmation and recovery
 
 Only a `customer` can POST `/checkout`. The payment processor is currently a synchronous mock. The request does not take item lines, a user ID or an authoritative charge amount.
 
@@ -122,12 +135,19 @@ Idempotency-Key: demo-checkout-0001
     "cardNumber": "4242424242424242", "cardHolder": "Demo Customer",
     "expiryMonth": 12, "expiryYear": 2030, "cvc": "123"
   },
+  "deliveryAddressId": 1,
   "deliveryAddress": "1 Example Street, Test City",
+  "invoice": {
+    "type": "corporate", "name": "Example Bilisim Ltd. Sti.",
+    "taxId": "1234567890", "taxOffice": "Kadikoy", "billingAddress": null
+  },
   "expectedTotalCents": 25998
 }
 ```
 
-`Idempotency-Key` is mandatory, 8–100 ASCII letters/digits/`-`/`_`, unique per intentional attempt. `deliveryAddress` is optional and defaults to the current profile address; its final trimmed value must be 5–300 characters. `expectedTotalCents` is optional but should always be sent by the UI after review; when supplied it must be a safe integer and match the current server total. The server does not use it to set prices.
+`Idempotency-Key` is mandatory, 8–100 ASCII letters/digits/`-`/`_`, unique per intentional attempt. The UI sends a `deliveryAddressId` and the reviewed `deliveryAddress` from the address book. The server resolves the customer's address and snapshots it on the order. An edited, removed, or unavailable address returns 409 `delivery_address_changed` before charging. Legacy requests without an ID may still send a 5–300 character `deliveryAddress` or fall back to the profile address. `expectedTotalCents` is optional but should always be sent by the UI after review; when supplied it must be a safe integer and match the current server total. The server does not use it to set prices.
+
+`invoice` (SCRUM-45) is optional. Left out, the invoice is individual, issued to the account name at the delivery address. `type` is `individual` (default) or `corporate`. Individual: `name` defaults to the account name (2–100 characters); `taxId` is an optional TCKN of 11 digits not starting with 0. Corporate: `name` is the company title (2–150), `taxId` a VKN of exactly 10 digits and `taxOffice` 2–100 characters, all required. `billingAddress` null or missing means "same as delivery"; otherwise 5–300 characters. Errors are 400 with `fields` keys `invoiceType`, `invoiceName`, `invoiceTaxId`, `invoiceTaxOffice`, `billingAddress`; nothing is charged or written. The details are stored on the order as a snapshot.
 
 Card number: string, spaces/hyphens removed, 12–19 digits passing Luhn. Holder: 2–100 trimmed characters. Month: integer 1–12; year: integer 2000–2100 and not expired by UTC month. CVC: string of 3–4 digits. Only the last four digits are stored. Use the documented test cards, never a real card: `4242424242424242` approves, `4000000000000002` declines, `4000000000009995` returns insufficient funds. Keep example expiry dates current in tests.
 
@@ -174,10 +194,10 @@ Stock-error example:
 
 1. Await cart writes and auth merge, fetch the server cart, validate it, and display the total. Create one key with `crypto.randomUUID()` when the customer explicitly pays. Disable repeat submission while the request is pending.
 2. Keep the key for that attempt until its outcome is resolved. A timeout, connection loss or response-parsing failure must not generate a new key or claim that no order exists. Retry the same key and valid original request; after session expiry, sign into the **same account** first.
-3. To survive refresh, persist only non-card attempt metadata such as key, account ID and start time. Never persist the card number or CVC. Check `/orders` after recovery; if a retry requires payment data, request re-entry rather than storing it. If the key is lost or the account changes, reconcile the old order outcome before initiating a new payment.
+3. The payment page saves the opaque key in session storage under the customer ID. After reload or sign-in, GET `/checkout/attempts/:key` reads that customer's result. An approval returns 200 with `{ outcome: "approved", order }`. A known decline returns 200 with `{ outcome: "declined", reason }`. An unrecorded key returns 404 and is reused if the customer retries. Guest and non-customer requests receive 401 and 403. The read has no payment or inventory side effects. If browser storage is blocked, the in-page retry still works and the customer can check My orders after a refresh.
 4. On a received 201/200, show that order and refresh `/cart`, catalog list and open product detail. On a received 402, show the decline; a deliberate corrected payment uses a **new** key. A retry with the old key keeps returning the saved decline. On a received 409, re-fetch/review the cart and changed price/stock; use a new key for the newly confirmed attempt.
 
-Implementation limits: lookup is by `(user_id, idempotency_key)`; the request body has no fingerprint. **Address/card validation occurs before replay lookup**, so replay still needs a valid request. Once an approved/declined result exists, changed valid input with the same key returns that result instead of submitting a new purchase. Do not reuse a key for a different cart/payment intention. Replayed approval reads the saved order by ID; it is not a byte-for-byte cached HTTP response. The mock's synchronous transaction assumptions must be redesigned before adding a real asynchronous payment provider.
+Implementation limits: lookup is by `(user_id, idempotency_key)`; the request body has no fingerprint. **POST** validates the address and card before replay lookup. The read-only GET accepts the attempt key alone. Once an approved/declined result exists, changed valid input with the same key returns that result instead of submitting a new purchase. Do not reuse a key for a different cart/payment intention. Replayed approval reads the saved order by ID; it is not a byte-for-byte cached HTTP response. The mock's synchronous transaction assumptions must be redesigned before adding a real asynchronous payment provider.
 
 Sources/credit: former SCRUM-13 role, planning S3-20/S3-21, `backend/src/checkoutRoutes.js`, `checkout.js`, `bank.js`, `orderSchema.js`.
 
@@ -196,7 +216,7 @@ POST `/orders/1/invoice/email/retry` uses invoice access rules and returns 202 w
 `delivery` object. Only a failed job can be requeued. Other job states return 409. SMTP
 configuration and status semantics are in [S3_CHECKOUT_ORDERS_API.md](S3_CHECKOUT_ORDERS_API.md).
 
-`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`; checkout creates `processing`. **There is currently no HTTP operation to advance the status.**
+`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`; checkout creates `processing`. Product managers advance the status through the deliveries routes in section 8. The order also exposes nullable `inTransitAt` and `deliveredAt` timestamps.
 
 Invoice response example:
 
@@ -208,12 +228,17 @@ Invoice response example:
     "deliveryAddress": "1 Example Street, Test City",
     "items": [{ "productId": "p-101", "name": "Example Headphones", "unitPriceCents": 12999, "quantity": 2, "lineTotalCents": 25998 }],
     "totalCents": 25998, "currency": "USD",
+    "seller": { "name": "Orbit Store Elektronik A.Ş.", "address": "...", "taxOffice": "Tuzla", "taxId": "6400000027", "email": "billing@orbit.test" },
+    "buyer": { "type": "individual", "name": "Demo Customer", "taxId": null, "taxOffice": null, "address": "1 Example Street, Test City" },
+    "vat": { "pricesIncludeVat": true, "ratePercent": 20, "netCents": 21665, "vatCents": 4333 },
     "payment": { "status": "completed", "amountCents": 25998, "cardLast4": "4242" }
   }
 }
 ```
 
-Order name/address/product names/prices are purchase-time snapshots. Invoice email is currently read from the user's present database record, **not snapshotted**. This endpoint returns JSON, not PDF or email-delivery status.
+`seller`, `buyer` and `vat` were added in SCRUM-45. Catalog prices include VAT; `vat` only shows the VAT contained in `totalCents`, and `netCents + vatCents` always equals it. Orders placed before migration 10 report an individual buyer with the original name and delivery address.
+
+Order name/address/product names/prices are purchase-time snapshots. Invoice email is currently read from the user's present database record, **not snapshotted**. The browser reads the invoice number from this JSON, displays the purchase snapshot, and links to the PDF attachment from both confirmation and paid order history.
 
 Payment-history response example (this older endpoint has a different item shape):
 
@@ -239,35 +264,41 @@ For an existing active product, GET `/products/p-101/feedback` is public. Missin
 {
   "likes": 0, "liked": 0, "reviews": [],
   "eligibility": { "eligible": true, "reason": null },
-  "canReview": true, "reviewReason": null, "myReviewStatus": null, "canRate": true,
+  "canReview": true, "reviewReason": null, "myReviewStatus": null, "myReview": null, "canRate": true,
   "rating": { "average": null, "count": 0, "myRating": null }
 }
 ```
 
-`liked` is currently numeric 0/1, including on review records. Each review is `{ "id": 1, "body": "Useful product.", "createdAt": "2026-11-27T12:00:00.000Z", "author": "Demo Customer", "likes": 0, "liked": 0 }`; reviews are newest ID first. Eligibility reasons are `sign_in_required`, `purchase_required`, `delivery_required` or null. Eligible means the user has an order containing this product with status `delivered` and a completed payment. Existing review changes `canReview` to false and `reviewReason` to `already_reviewed`.
+`liked` is currently numeric 0/1, including on review records. Each public review is `{ "id": 1, "body": "Useful product.", "createdAt": "2026-11-27T12:00:00.000Z", "author": "Demo Customer", "likes": 0, "liked": 0 }`. Reviews are newest ID first. Eligibility reasons are `sign_in_required`, `purchase_required`, `delivery_required` or null. Eligible means the user has an order containing this product with status `delivered` and a completed payment. A pending or approved review changes `canReview` to false and `reviewReason` to `already_reviewed`. Eligible customers can resubmit a rejected review.
 
 | Method and path | Request | Success | Expected failures |
 | --- | --- | --- | --- |
 | PUT `/products/p-101/feedback/rating` | `{ "value": 5 }` | 200 `{ "rating": { "average": 5, "count": 1, "myRating": 5 } }` | 400 noninteger/outside 1–5; 401; 403 ineligible; 404 product |
-| POST `/products/p-101/feedback/reviews` | `{ "body": "Useful product." }` | 201 `{ "ok": true, "review": { "id": 1, "status": "pending" } }` | 400 empty/>2000 trimmed characters; 401; 403 ineligible; 404 product; 409 already reviewed |
+| POST `/products/p-101/feedback/reviews` | `{ "body": "Useful product." }` | 201 `{ "ok": true, "review": { id, body, status, revision } }` | 400 empty/>2000 trimmed characters, 401, 403 ineligible, 404 product, 409 pending or approved review already exists |
+| PATCH `/products/p-101/feedback/reviews/1` | `{ "body": "Updated comment.", "revision": "<myReview.revision>" }` | 200 `{ "ok": true, "review": { id, body, status, revision } }` | 400 invalid body, 401, 403 ineligible, 404 product or owned review, 409 `review_changed` |
+| DELETE `/products/p-101/feedback/reviews/1` | `{ "revision": "<myReview.revision>" }` | 200 `{ "ok": true }` | 401, 404 product or owned review, 409 `review_changed` |
 | PUT `/products/p-101/feedback/like` | `{ "liked": true }` | 200 `{ "ok": true }` | 400 nonboolean; 401; 404 product |
 | PUT `/products/p-101/feedback/reviews/1/like` | `{ "liked": false }` | 200 `{ "ok": true }` | 400 nonboolean; 401; 404 missing product or unpublished review |
 
-Public feedback lists only approved reviews. `myReviewStatus` returns the signed-in user's
-own status, or `null` for visitors and users without a review. Rating and review writes require
-authentication and purchase eligibility. Likes require authentication. Another rating PUT
-updates the user's score without increasing the count. Ratings appear immediately and their
-average is arithmetic.
+Public feedback lists approved reviews. `myReview` contains the signed-in author's own
+`{ id, body, status, revision }` in every moderation state. `myReview` and `myReviewStatus` are
+`null` for visitors and users without a review. Resubmissions and changes to the body
+return the comment to pending. Authors can delete their own review in any state.
+Stars and comments are independent. Another rating PUT updates the user's score
+without increasing the count. Ratings appear immediately and their average is arithmetic.
 
 | Method and path | Request | Success | Expected failures |
 | --- | --- | --- | --- |
 | GET `/admin/reviews?status=pending` | Optional `status` defaults to `pending`. Pass `after=<id>` for the next page. | 200 `{ "reviews": [], "nextAfter": null }`. Up to 50 rows in ascending ID order. | 400 invalid filter or cursor; 401/403 |
-| PATCH `/admin/reviews/1` | `{ "status": "approved" }` or `{ "status": "rejected" }` | 200 `{ "review": { "id": 1, "status": "approved", "moderatedBy": 2, "moderatedAt": "2026-11-27T12:00:00.000Z" } }` | 400 invalid ID/status; 401/403; 404 missing; 409 `review_already_decided` |
+| PATCH `/admin/reviews/1` | `{ "status": "approved", "revision": "<queue entry revision>" }`. Status can also be `rejected`. | 200 `{ "review": { "id": 1, "status": "approved", "moderatedBy": 2, "moderatedAt": "2026-11-27T12:00:00.000Z" } }` | 400 invalid ID/status/revision, 401/403, 404 missing, 409 `review_already_decided` or `review_changed` |
 
 Only a product manager can use these admin routes. Each queue row has `id`, `productId`,
 `productName`, `authorId`, `author`, `body`, `createdAt`, `status`, `moderatedBy`,
-and `moderatedAt`. Migration 8 preserves earlier comments and likes and places the comments
-in the pending queue for a manager's decision.
+`moderatedAt` and `revision`. The moderation screen sends the displayed revision with
+its decision and reloads the queue on a revision conflict. The API accepts older
+moderation clients that omit the revision. Migration 11 assigns revisions to existing comments.
+Migration 12 reconciles the invoice and saved-address branches. It creates any missing
+invoice columns or address table and preserves the data already present in either schema.
 
 Code for planning items S3-28, S3-29 and S3-30 is in `shopRoutes.js`, `feedback.js`,
 `reviewModerationRoutes.js` and `reviewSchema.js`.
@@ -302,26 +333,23 @@ Existing manager operations: POST `/products` is product-manager-only, returning
 
 Sources: `backend/src/app.js`, `catalog.js`, `catalogFilters.js`, `productAdminRoutes.js`, `productAdmin.js`. Existing catalog/filter integration credit: former SCRUM-12 role; product administration/authentication changes: former SCRUM-13 role; catalog foundation and database work retain their existing Git history attribution.
 
-## 8. PROPOSED — NOT IMPLEMENTED; owners must agree before use
+## 8. Delivery management
 
-These names and payloads are review proposals, **not callable contracts**. None of these features is supplied by this document. The current server has no matching implementation; an authenticated caller generally receives 404. Prefixes/roles/errors must be confirmed by the listed former role owners and recorded against actual Jira tasks.
+Both routes require the `product_manager` role. Guests receive 401 and other roles receive 403.
 
-| Proposed endpoint | Proposed request and success | Proposed access/errors | Former role owner / planning item |
+| Method and path | Input | Success | Other outcomes |
 | --- | --- | --- | --- |
-| GET `/admin/deliveries` | 200 `{ "orders": [] }` using order detail fields including address/items | Product manager; 401/403 | SCRUM-13 / S3-23; UI SCRUM-10 / S3-06 |
-| PATCH `/orders/1/status` | `{ "status": "in-transit" }` → 200 `{ "orderId": 1, "status": "in-transit", "deliveredAt": null }` | Product manager; 400 bad value, 401/403, 404 missing, 409 `invalid_order_transition` | SCRUM-13 / S3-23 |
+| GET `/deliveries` | Optional `status` of `processing`, `in-transit` or `delivered` | 200 `{ deliveries: [...] }` | 400 for an unknown filter |
+| PATCH `/deliveries/:id` | `{ "status": "in-transit" }` or the next valid state | 200 `{ delivery: {...} }` | 400 unknown status, 404 missing paid delivery, 409 invalid transition |
 
-The proposed delivery flow accepts `processing → in-transit → delivered`, records the
-delivery time, and rejects reversed or skipped transitions.
+The record includes `deliveryId`, `orderId`, `customer` (ID, name and email), address, items with quantities, total cents, current and next status, completion flag and timestamps. The list places processing deliveries first, followed by in-transit and delivered. Within each group it orders by creation time and ID.
 
-## 9. Schema and sign-off boundary
+The two allowed steps are `processing → in-transit → delivered`. A 409 returns `code: "invalid_transition"`, `reason`, `currentStatus` and `allowedNext`. A completed delivery has a null next status. The manager and the customer read the same order.
 
-The current schema is **v8**. Migration 4 adds carts, orders, payments and reviews,
-migration 5 adds checkout snapshots and idempotency, migration 6 adds ratings, migration 7
-adds invoice email jobs, and migration 8 adds review moderation. Delivery timestamps are
-part of S3-23. Coordinate the next migration with the schema owner.
+## 9. Schema and review
 
-The [checkout API notes](S3_CHECKOUT_ORDERS_API.md) describe the order snapshots,
-invoice JSON email lookup, and recipient recorded when checkout queues an invoice email.
+Migration 4 adds carts, orders, payments and reviews. Migration 5 adds checkout snapshots and idempotency. Migrations 6, 7, 8 and 9 add ratings, invoice email jobs, review moderation and delivery timestamps respectively. Recovery reads the existing attempts table.
 
-SCRUM-20 can be described as a prepared and verified contract proposal once adapter checks pass. Its “agreed by the team” criterion remains open until owners confirm the implemented and proposed interfaces. This work does not complete SCRUM-21 checkout UI integration, SCRUM-25 full demo tests or SCRUM-26 release.
+The paid order snapshots its address, item names and prices. The email queue stores the recipient when checkout commits. The JSON invoice reads the account's current email address. The PDF uses the stored name, address, line items and payment amount.
+
+Team acceptance and the demo checks are tracked in [the handoff](SPRINT3_OZAN_HANDOFF.md).

@@ -53,7 +53,7 @@ Node.js 24 önerilir. Proje kökünde `npm ci`, ardından `npm run dev`.
 SQLite ilk açılışta `backend/data/store.sqlite` olarak oluşur. Ayrı sunucu veya `.env` zorunlu değildir. İlk katalog 9 ürün ve 4 kategoridir. Katalog/kullanıcı verisi SQLite'ta, mevcut misafir sepeti tarayıcıda saklanır. SCRUM-14 ile oluşmuş DB daha yeni şema içerir; bu sürüm için ayrı bir DB/çalışma klasörü kullan. Mevcut kullanıcı verisini silme veya eski şemaya zorla dönüştürme.
 
 1. Audio + wireless + 70–130 dolar + In stock only + artan fiyat seç: Earbuds ve Headphones gelir.
-2. Yenile: filtreler korunur. Headphones detayını aç, Refresh product ile yeniden oku.
+2. Yenile: filtreler korunur. Headphones detayını aç ve sayfayı yenile; fiyat ve stok veritabanından yeniden okunur.
 3. Geri dön: filtreler kalır. Reset filters ile temizle.
 4. Photography seç: tükenen kamera görünür, ekleme kapalıdır; stok filtresinde boş sonuç gösterilir.
 5. `?product=p-999` aç: bulunamadı ekranını göster.
