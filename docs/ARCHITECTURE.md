@@ -52,7 +52,7 @@ The guest cart is local to the current browser.
 - `requireRole` checks the role server-side on each request, reading the user fresh from the
   database. Public sign-up only creates customers and ignores any role in the request.
 - Login gives one message for a wrong password and an unknown email, runs bcrypt in both
-  cases and rate limits failures per IP and email.
+  cases and rate limits failures per IP and email, and per IP across all emails (BUG-08).
 - A state-changing request that carries a session cookie must come from an origin in
   `CORS_ORIGIN`.
 
