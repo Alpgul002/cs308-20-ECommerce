@@ -26,7 +26,7 @@ export async function openPayment(page, name) {
 }
 
 export async function submitPayment(page, number = TEST_CARDS.approved) {
-  await page.getByLabel("Test card number").selectOption(number);
+  await page.getByLabel("Test card number").fill(number);
   await page.getByLabel("Test cardholder name").fill("Demo Buyer");
   await page.getByLabel("Expiry month").fill("12");
   await page.getByLabel("Expiry year").fill("2099");

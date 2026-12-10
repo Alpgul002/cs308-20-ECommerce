@@ -1,10 +1,12 @@
 import { useState } from "react";
 import OrderHistory from "./OrderHistory.jsx";
-import { ArrowLeft, LogOut, Mail, MapPin, UserRound } from "lucide-react";
+import SavedAddresses, { useSavedAddresses } from "./SavedAddresses.jsx";
+import { ArrowLeft, LogOut, Mail, UserRound } from "lucide-react";
 
 export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrders }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const book = useSavedAddresses(user.role === "customer");
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -32,7 +34,12 @@ export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrd
             <p className="eyebrow">YOUR ORBIT ACCOUNT</p>
             <h1 id="profile-title">My profile</h1>
             <p>Your account details are securely loaded from your signed-in session.</p>
-            {user.role === "customer" && <a className="order-history-link" href="#my-orders">View my orders</a>}
+            {user.role === "customer" && (
+              <div className="profile-shortcuts">
+                <a className="order-history-link" href="#saved-addresses">Saved addresses</a>
+                <a className="order-history-link" href="#my-orders">View my orders</a>
+              </div>
+            )}
           </div>
 
           <div className="profile-content">
@@ -44,11 +51,6 @@ export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrd
               <dt><Mail size={15} /> Email address</dt>
               <dd>{user.email}</dd>
             </dl>
-            <dl className="profile-field">
-              <dt><MapPin size={15} /> Home address</dt>
-              <dd>{user.homeAddress || "No home address on file."}</dd>
-            </dl>
-
             <div className="profile-actions">
               {logoutError && <p className="profile-logout-error" role="alert">{logoutError}</p>}
               <button type="button" className="primary-button" onClick={handleLogout} disabled={loggingOut}>
@@ -58,7 +60,14 @@ export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrd
             </div>
           </div>
         </section>
-        {user.role === "customer" && <OrderHistory key={user.id} onSignIn={onSignIn} focusOrders={focusOrders} />}
+        {user.role === "customer" && (
+          <>
+            <section className="checkout-card profile-addresses" id="saved-addresses" aria-label="Saved addresses">
+              <SavedAddresses book={book} userName={user.name} onSignIn={onSignIn} />
+            </section>
+            <OrderHistory key={user.id} onSignIn={onSignIn} focusOrders={focusOrders} />
+          </>
+        )}
       </div>
     </main>
   );

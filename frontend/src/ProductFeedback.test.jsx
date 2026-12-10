@@ -26,7 +26,9 @@ function mockApi({ feedback = initial, put = () => Response.json({
     if (url === path + "/rating") return put(request);
     if (url === path + "/reviews") {
       current = { ...current, canReview: false, myReviewStatus: "pending" };
-      return Response.json({ review: { status: "pending" } }, { status: 201 });
+      return Response.json({
+        review: { id: 4, status: "pending", body: JSON.parse(request.body).body, revision: "first" }
+      }, { status: 201 });
     }
     if (url === path) return Response.json(current);
     throw new Error(`Unexpected request: ${url}`);

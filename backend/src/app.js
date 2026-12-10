@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
+import { createAddressRouter } from "./addressRoutes.js";
 import { DEFAULT_BCRYPT_ROUNDS } from "./auth.js";
 import { createAuthRouter } from "./authRoutes.js";
 import { createMockBank } from "./bank.js";
@@ -49,6 +50,7 @@ export function createApp(db, options = {}) {
   });
 
   app.use("/api/auth", createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit }));
+  app.use("/api/addresses", createAddressRouter(db));
 
   app.get("/api/categories", (_req, res) => {
     res.set("Cache-Control", "no-store");

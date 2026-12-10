@@ -1,4 +1,5 @@
 import { HttpError } from "./errors.js";
+import { getAddress } from "./addresses.js";
 import { VAT_RATE_PERCENT } from "./invoiceDetails.js";
 import { queueInvoiceEmail } from "./invoiceEmailJobs.js";
 
@@ -33,13 +34,28 @@ function readCartLines(db, userId) {
  * before anything is written, so a declined payment never touches stock or orders.
  * The mock bank is synchronous; a real, asynchronous bank would need authorize/capture.
  */
-export function placeOrder(db, { userId, idempotencyKey, customerName, deliveryAddress, invoice, expectedTotalCents, charge }) {
-  // Without explicit details the invoice goes to the buyer at the delivery address.
-  const billing = invoice ?? { type: "individual", name: customerName, taxId: null, taxOffice: null, address: deliveryAddress };
+export function placeOrder(db, {
+  userId, idempotencyKey, customerName, deliveryAddress, deliveryAddressId, invoice, expectedTotalCents, charge
+}) {
   return db.transaction(() => {
     // A retry with the same key returns the first outcome and never charges again.
     const previous = findAttempt(db, userId, idempotencyKey);
     if (previous) return { ...previous, replayed: true };
+
+    let addressSnapshot = deliveryAddress;
+    if (deliveryAddressId !== undefined) {
+      const address = getAddress(db, userId, deliveryAddressId);
+      if (!address || (deliveryAddress !== undefined && deliveryAddress !== address.deliveryAddress)) {
+        throw new HttpError(409, "The saved address changed or is no longer available. Review your delivery before paying.", undefined, {
+          code: "delivery_address_changed"
+        });
+      }
+      addressSnapshot = address.deliveryAddress;
+    }
+    // Without explicit details the invoice goes to the buyer, and without a separate
+    // billing address it goes to the delivery address chosen above (typed or saved).
+    const billing = invoice ?? { type: "individual", name: customerName, taxId: null, taxOffice: null, address: null };
+    const billingAddress = billing.address ?? addressSnapshot;
 
     const lines = readCartLines(db, userId);
     if (!lines.length) throw new HttpError(400, "Your bag is empty.");
@@ -87,8 +103,8 @@ export function placeOrder(db, { userId, idempotencyKey, customerName, deliveryA
       INSERT INTO orders (user_id, status, total_cents, customer_name, delivery_address,
         invoice_type, billing_name, billing_tax_id, billing_tax_office, billing_address, vat_rate_percent)
       VALUES (?, 'processing', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(userId, totalCents, customerName, deliveryAddress,
-      billing.type, billing.name, billing.taxId, billing.taxOffice, billing.address, VAT_RATE_PERCENT).lastInsertRowid);
+    `).run(userId, totalCents, customerName, addressSnapshot,
+      billing.type, billing.name, billing.taxId, billing.taxOffice, billingAddress, VAT_RATE_PERCENT).lastInsertRowid);
     const addItem = db.prepare(`
       INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, quantity) VALUES (?, ?, ?, ?, ?)
     `);

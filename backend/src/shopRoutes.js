@@ -4,6 +4,26 @@ import { getProduct } from "./catalog.js";
 import { HttpError } from "./errors.js";
 import { requireAuth } from "./middleware.js";
 
+function reviewBody(value) {
+  const body = typeof value === "string" ? value.trim() : "";
+  if (!body || body.length > 2000) throw new HttpError(400, "Enter a review of 1 to 2,000 characters.");
+  return body;
+}
+
+function ownedReview(db, req) {
+  const review = db.prepare(`
+    SELECT id, body, moderation_status AS status, revision
+    FROM reviews WHERE id = ? AND product_id = ? AND user_id = ?
+  `).get(req.params.reviewId, req.params.id, req.user.id);
+  if (!review) throw new HttpError(404, "Review not found.");
+  if (req.body?.revision !== review.revision) {
+    throw new HttpError(409, "Your review changed. Check the latest version and try again.", undefined, {
+      code: "review_changed"
+    });
+  }
+  return review;
+}
+
 export function createShopRouter(db) {
   const router = Router();
 
@@ -27,22 +47,24 @@ export function createShopRouter(db) {
       FROM reviews r JOIN users u ON u.id = r.user_id
       WHERE r.product_id = ? AND r.moderation_status = 'approved' ORDER BY r.id DESC
     `).all(userId, productId);
-    const existing = db.prepare("SELECT moderation_status AS status FROM reviews WHERE product_id = ? AND user_id = ?")
-      .get(productId, userId);
+    const myReview = db.prepare(`
+      SELECT id, body, moderation_status AS status, revision FROM reviews WHERE product_id = ? AND user_id = ?
+    `).get(productId, userId) ?? null;
+    const hasActiveReview = myReview && myReview.status !== "rejected";
     const eligibility = feedbackEligibility(db, productId, userId);
     res.json({
       ...productLikes, reviews, eligibility,
-      canReview: eligibility.eligible && !existing,
-      reviewReason: existing ? "already_reviewed" : eligibility.reason,
-      myReviewStatus: existing?.status ?? null,
+      canReview: eligibility.eligible && !hasActiveReview,
+      reviewReason: hasActiveReview ? "already_reviewed" : eligibility.reason,
+      myReviewStatus: myReview?.status ?? null,
+      myReview,
       canRate: eligibility.eligible,
       rating: ratingSummary(db, productId, userId)
     });
   });
 
   router.post("/products/:id/feedback/reviews", requireAuth, (req, res) => {
-    const body = typeof req.body?.body === "string" ? req.body.body.trim() : "";
-    if (!body || body.length > 2000) throw new HttpError(400, "Enter a review of 1 to 2,000 characters.");
+    const body = reviewBody(req.body?.body);
     const productId = req.params.id;
     const userId = req.user.id;
     const review = db.transaction(() => {
@@ -50,14 +72,44 @@ export function createShopRouter(db) {
         throw new HttpError(403, "You can review products after your paid order is delivered.");
       }
       const inserted = db.prepare(`
-        INSERT INTO reviews (product_id, user_id, body) VALUES (?, ?, ?)
-        ON CONFLICT (product_id, user_id) DO NOTHING
-        RETURNING id, moderation_status AS status
+        INSERT INTO reviews (product_id, user_id, body, revision) VALUES (?, ?, ?, lower(hex(randomblob(16))))
+        ON CONFLICT (product_id, user_id) DO UPDATE SET
+          body = excluded.body, revision = excluded.revision, moderation_status = 'pending',
+          moderated_by = NULL, moderated_at = NULL
+        WHERE reviews.moderation_status = 'rejected'
+        RETURNING id, body, moderation_status AS status, revision
       `).get(productId, userId, body);
       if (!inserted) throw new HttpError(409, "You have already reviewed this product.");
       return inserted;
     }).immediate();
     res.status(201).json({ ok: true, review });
+  });
+
+  router.patch("/products/:id/feedback/reviews/:reviewId", requireAuth, (req, res) => {
+    const body = reviewBody(req.body?.body);
+    const review = db.transaction(() => {
+      const current = ownedReview(db, req);
+      if (!feedbackEligibility(db, req.params.id, req.user.id).eligible) {
+        throw new HttpError(403, "You can review products after your paid order is delivered.");
+      }
+      if (current.body === body && current.status !== "rejected") return current;
+      return db.prepare(`
+        UPDATE reviews
+        SET body = ?, revision = lower(hex(randomblob(16))), moderation_status = 'pending',
+          moderated_by = NULL, moderated_at = NULL
+        WHERE id = ?
+        RETURNING id, body, moderation_status AS status, revision
+      `).get(body, current.id);
+    }).immediate();
+    res.json({ ok: true, review });
+  });
+
+  router.delete("/products/:id/feedback/reviews/:reviewId", requireAuth, (req, res) => {
+    db.transaction(() => {
+      const { id } = ownedReview(db, req);
+      db.prepare("DELETE FROM reviews WHERE id = ?").run(id);
+    }).immediate();
+    res.json({ ok: true });
   });
 
   router.put("/products/:id/feedback/rating", requireAuth, (req, res) => {

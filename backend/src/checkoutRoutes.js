@@ -9,11 +9,18 @@ import { getOrder } from "./orders.js";
 
 function deliveryAddressFor(req) {
   const given = req.body?.deliveryAddress;
+  const { deliveryAddressId } = req.body ?? {};
   if (given !== undefined && typeof given !== "string") {
     throw new HttpError(400, "Please check the delivery address.", { deliveryAddress: "Enter a delivery address." });
   }
+  if (deliveryAddressId !== undefined) {
+    if (!Number.isSafeInteger(deliveryAddressId) || deliveryAddressId < 1) {
+      throw new HttpError(400, "Select a saved delivery address.");
+    }
+    return given;
+  }
   const address = (given ?? req.user.homeAddress ?? "").trim();
-  if (address.length < 5 || address.length > 300) {
+  if (address.length < 5 || (given !== undefined && address.length > 300)) {
     throw new HttpError(400, "Please check the delivery address.", { deliveryAddress: "Enter a delivery address." });
   }
   return address;
@@ -45,7 +52,12 @@ export function createCheckoutRouter(db, bank) {
       throw new HttpError(400, "expectedTotalCents must be a whole number of cents.");
     }
     const deliveryAddress = deliveryAddressFor(req);
-    const invoice = invoiceDetailsFrom(req.body?.invoice, { accountName: req.user.name, deliveryAddress });
+    // A saved address is read inside the order transaction, so "billing address same as
+    // delivery" is filled in there (null here) instead of from the text sent by the client.
+    const usesSavedAddress = req.body?.deliveryAddressId !== undefined;
+    const invoice = invoiceDetailsFrom(req.body?.invoice, {
+      accountName: req.user.name, deliveryAddress: usesSavedAddress ? null : deliveryAddress
+    });
     const card = validateCard(req.body?.payment);
 
     let result;
@@ -55,6 +67,7 @@ export function createCheckoutRouter(db, bank) {
         idempotencyKey,
         customerName: req.user.name,
         deliveryAddress,
+        deliveryAddressId: req.body?.deliveryAddressId,
         invoice,
         expectedTotalCents,
         charge: ({ amountCents }) => bank.charge({ amountCents, card })

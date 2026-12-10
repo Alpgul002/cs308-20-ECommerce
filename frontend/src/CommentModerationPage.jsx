@@ -5,7 +5,7 @@ import { fetchJson } from "./api.js";
 const queuePath = "/api/admin/reviews";
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function PendingComment({ review, onRemove, onAccessError }) {
+function PendingComment({ review, onRemove, onChanged, onAccessError }) {
   const request = useRef(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +22,7 @@ function PendingComment({ review, onRemove, onAccessError }) {
       const { review: updated } = await fetchJson(`${queuePath}/${review.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, revision: review.revision }),
         signal: controller.signal
       });
       if (!controller.signal.aborted) onRemove(review.id, `Comment #${updated.id} was ${updated.status}.`);
@@ -32,6 +32,8 @@ function PendingComment({ review, onRemove, onAccessError }) {
         onAccessError(failure.status);
       } else if (failure.status === 409 && failure.code === "review_already_decided") {
         onRemove(review.id, `Comment #${review.id} has already been decided by a product manager.`);
+      } else if (failure.status === 409 && failure.code === "review_changed") {
+        onChanged(review.id);
       } else if (failure.status === 404) {
         onRemove(review.id, `Comment #${review.id} is no longer available.`);
       } else {
@@ -129,6 +131,15 @@ export default function CommentModerationPage({ onBack, onSignIn }) {
     setNotice(message);
   }
 
+  function reloadChangedReview(id) {
+    heading.current.focus();
+    setNotice(`Comment #${id} was edited. Review the new version before deciding.`);
+    setQueue(null);
+    request.current?.abort();
+    request.current = null;
+    loadPage();
+  }
+
   return (
     <main className="checkout-page delivery-page">
       <div className="page-container checkout-shell">
@@ -158,7 +169,8 @@ export default function CommentModerationPage({ onBack, onSignIn }) {
                 <p className="checkout-state" role="status">No pending comments.</p>
               )}
               {queue?.reviews.map((review) => (
-                <PendingComment key={review.id} review={review} onRemove={removeReview} onAccessError={denyAccess} />
+                <PendingComment key={review.id} review={review} onRemove={removeReview}
+                  onChanged={reloadChangedReview} onAccessError={denyAccess} />
               ))}
               {error && <p className="order-history-error" role="alert">{error}</p>}
               {!queue && error && <button type="button" className="outline-button" onClick={() => loadPage()}>Try again</button>}

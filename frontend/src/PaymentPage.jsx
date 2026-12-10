@@ -70,7 +70,7 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
         totalCents: error.totalCents,
         message: status >= 400 && status < 500
           ? error.message
-          : "We could not confirm the payment. Select a test card and retry here to check the same attempt."
+          : "We could not confirm the payment. Enter a test card number and retry here to check the same attempt."
       });
     } finally {
       inFlight.current = false;
@@ -107,15 +107,19 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
               <legend className="sr-only">Test card details</legend>
               <label className="checkout-field">
                 Test card number
-                <select name="cardNumber" required aria-invalid={Boolean(errors.cardNumber)}
-                  aria-describedby={errors.cardNumber ? "card-error" : undefined}>
-                  <option value="">Choose a test card</option>
-                  {Object.entries(TEST_CARDS).map(([number, result]) => (
-                    <option key={number} value={number}>{result} · {number.match(/.{4}/g).join(" ")}</option>
-                  ))}
-                </select>
+                <input name="cardNumber" type="text" inputMode="numeric" placeholder="Enter a test card number" required
+                  aria-invalid={Boolean(errors.cardNumber)}
+                  aria-describedby={errors.cardNumber ? "card-error test-card-help" : "test-card-help"} />
               </label>
               {errors.cardNumber && <p className="checkout-error" id="card-error">{errors.cardNumber}</p>}
+              <details id="test-card-help" className="checkout-help">
+                <summary>View test card numbers</summary>
+                <ul>
+                  {Object.entries(TEST_CARDS).map(([number, result]) => (
+                    <li key={number}>{result} · {number.match(/.{4}/g).join(" ")}</li>
+                  ))}
+                </ul>
+              </details>
 
               <label className="checkout-field">
                 Test cardholder name
@@ -152,6 +156,7 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
               <MapPin size={20} aria-hidden="true" />
               <h2 id="payment-summary">Deliver to</h2>
             </div>
+            {draft.deliveryAddressTitle && <strong>{draft.deliveryAddressTitle}</strong>}
             <p className="checkout-address">{draft.deliveryAddress}</p>
             {draft.invoice && (
               <p className="payment-invoice-summary">
