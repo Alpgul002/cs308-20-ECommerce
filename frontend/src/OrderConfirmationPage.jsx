@@ -22,7 +22,7 @@ export default function OrderConfirmationPage({ order, onDone, onMyOrders, onSig
           <div>
             <p className="eyebrow">TEST ORDER #{order.id}</p>
             <h1 ref={heading} tabIndex={-1}>Order confirmed</h1>
-            <p>Your mock payment succeeded and your order was placed.</p>
+            <p>Your payment succeeded and your order was placed.</p>
           </div>
         </div>
         <div className="checkout-grid">
