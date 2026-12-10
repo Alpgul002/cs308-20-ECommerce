@@ -28,7 +28,7 @@ export function createReviewModerationRouter(db) {
     const rows = db.prepare(`
       SELECT r.id, r.product_id AS productId, p.name AS productName,
         r.user_id AS authorId, u.name AS author, r.body, r.created_at AS createdAt,
-        r.moderation_status AS status, r.moderated_by AS moderatedBy, r.moderated_at AS moderatedAt
+        r.moderation_status AS status, r.moderated_by AS moderatedBy, r.moderated_at AS moderatedAt, r.revision
       FROM reviews r
       JOIN products p ON p.id = r.product_id
       JOIN users u ON u.id = r.user_id
@@ -42,16 +42,26 @@ export function createReviewModerationRouter(db) {
   router.patch("/:id", (req, res) => {
     const id = reviewId(req.params.id);
     const status = req.body?.status;
+    const revision = req.body?.revision;
     if (!DECISIONS.has(status)) throw new HttpError(400, "Choose approved or rejected.");
+    if (revision !== undefined && (typeof revision !== "string" || !/^[a-f0-9]{32}$/.test(revision))) {
+      throw new HttpError(400, "Invalid review revision.");
+    }
     const review = db.prepare(`
       UPDATE reviews
-      SET moderation_status = ?, moderated_by = ?, moderated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ? AND moderation_status = 'pending'
+      SET moderation_status = @status, moderated_by = @userId, moderated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE id = @id AND moderation_status = 'pending' AND (@revision IS NULL OR revision = @revision)
       RETURNING id, moderation_status AS status, moderated_by AS moderatedBy, moderated_at AS moderatedAt
-    `).get(status, req.user.id, id);
+    `).get({ status, userId: req.user.id, id, revision: revision ?? null });
     if (!review) {
-      if (!db.prepare("SELECT 1 FROM reviews WHERE id = ?").get(id)) {
+      const current = db.prepare("SELECT revision FROM reviews WHERE id = ?").get(id);
+      if (!current) {
         throw new HttpError(404, "Review not found.");
+      }
+      if (revision !== undefined && current.revision !== revision) {
+        throw new HttpError(409, "This comment changed. Review the new version before deciding.", undefined, {
+          code: "review_changed"
+        });
       }
       throw new HttpError(409, "This review has already been decided.", undefined, {
         code: "review_already_decided"

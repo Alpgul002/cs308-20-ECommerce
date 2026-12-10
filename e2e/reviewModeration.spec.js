@@ -96,6 +96,28 @@ for (const [width, productId] of [[1280, "p-101"], [390, "p-102"]]) {
     await page.reload();
     await expect(reviews.getByText("Your review was declined.")).toBeVisible();
     await expect(reviews.getByText(rejectedComment, { exact: true })).toHaveCount(0);
+    const replacement = "Clearer feedback after another week.";
+    await reviews.getByLabel("Write a review").fill(replacement);
+    await reviews.getByRole("button", { name: "Submit review again" }).click();
+    await expect(reviews.getByText("Your review is awaiting approval.")).toBeVisible();
+    await reviews.getByRole("button", { name: "Edit review" }).click();
+    await expect(reviews.getByLabel("Edit your review")).toHaveValue(replacement);
+    await reviews.getByLabel("Edit your review").fill("The replacement seals better.");
+    await reviews.getByRole("button", { name: "Save changes" }).click();
+    await expect(reviews.getByLabel("Edit your review")).toHaveCount(0);
+    await page.reload();
+    await reviews.getByRole("button", { name: "Edit review" }).click();
+    await expect(reviews.getByLabel("Edit your review")).toHaveValue("The replacement seals better.");
+    await reviews.getByRole("button", { name: "Cancel", exact: true }).click();
+    await reviews.getByRole("button", { name: "Delete review" }).click();
+    await expect(reviews.getByRole("group", { name: "Delete your review?" })).toBeVisible();
+    await reviews.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(reviews.getByText("Your review is awaiting approval.")).toBeVisible();
+    await reviews.getByRole("button", { name: "Delete review" }).click();
+    await reviews.getByRole("group", { name: "Delete your review?" }).getByRole("button", { name: "Delete review" }).click();
+    await expect(reviews.getByText("Review deleted.")).toBeVisible();
+    await expect(reviews.getByLabel("Write a review")).toBeVisible();
+    await noOverflow();
     expect(likeRequests).toEqual([]);
   });
 }

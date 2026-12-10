@@ -540,10 +540,11 @@ export default function App() {
         productsById={productsById}
         cartNotice={cartMergeNotice}
         onQuote={updateBagFromQuote}
-        initialAddress={checkoutDraft?.deliveryAddress ?? user.homeAddress ?? ""}
+        initialAddressId={checkoutDraft?.deliveryAddressId}
         initialInvoice={checkoutDraft?.invoice}
-        onBack={(deliveryAddress, invoice) => {
-          setCheckoutDraft({ deliveryAddress, invoice });
+        onSignIn={recoverSession}
+        onBack={(deliveryAddressId, invoice) => {
+          setCheckoutDraft({ deliveryAddressId, invoice });
           setCheckoutOpen(false);
           setCartOpen(true);
         }}

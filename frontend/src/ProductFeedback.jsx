@@ -11,13 +11,14 @@ const ELIGIBILITY_MESSAGES = {
 
 const REVIEW_STATUS_MESSAGES = {
   pending: "Your review is awaiting approval.",
-  rejected: "Your review was declined."
+  rejected: "Your review was declined.",
+  approved: "Your review is published."
 };
 
 async function loadFeedback(url) {
-  const { reviews, canReview, reviewReason, myReviewStatus, canRate, eligibility, rating } = await fetchJson(url);
+  const { reviews, canReview, reviewReason, myReviewStatus, myReview, canRate, eligibility, rating } = await fetchJson(url);
   return {
-    canReview, reviewReason, myReviewStatus, canRate, eligibility, rating,
+    canReview, reviewReason, myReviewStatus, myReview, canRate, eligibility, rating,
     reviews: reviews.map(({ id, author, body }) => ({ id, author, body }))
   };
 }
@@ -90,15 +91,25 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
   const [feedback, setFeedback] = useState(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [ratingResult, setRatingResult] = useState({});
+  const myReview = user ? feedback?.myReview : null;
+  const trimmedBody = body.trim();
+  const canSubmit = trimmedBody && (feedback?.canReview || (editing && trimmedBody !== myReview?.body));
 
   useEffect(() => {
     let active = true;
     setFeedback(null);
     setRatingResult({});
     setError("");
+    setNotice("");
+    setEditing(false);
+    setConfirmDelete(false);
+    setBody("");
     loadFeedback(url)
       .then((data) => { if (active) setFeedback(data); })
       .catch((err) => { if (active) setError(err.message); });
@@ -107,16 +118,46 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
 
   async function submitReview(event) {
     event.preventDefault();
-    if (!user || !feedback.canReview || !body.trim() || pending.current) return;
+    if (!user || !canSubmit || confirmDelete) return;
+    if (myReview) await changeReview("PATCH", { body: trimmedBody, revision: myReview.revision });
+    else await changeReview("POST", { body: trimmedBody });
+  }
+
+  async function changeReview(method, payload) {
+    if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      await sendJson(url + "/reviews", "POST", { body });
+      const path = method === "POST" ? `${url}/reviews` : `${url}/reviews/${myReview.id}`;
+      const { review = null } = await sendJson(path, method, payload);
+      const hasActiveReview = review && review.status !== "rejected";
+      setFeedback((current) => ({
+        ...current,
+        myReview: review,
+        myReviewStatus: review?.status ?? null,
+        canReview: Boolean(current.eligibility?.eligible) && !hasActiveReview,
+        reviewReason: hasActiveReview ? "already_reviewed" : current.eligibility?.reason,
+        reviews: review?.status === "approved"
+          ? current.reviews
+          : current.reviews.filter(({ id }) => id !== myReview?.id)
+      }));
       setBody("");
-      setFeedback(await loadFeedback(url));
+      setEditing(false);
+      setConfirmDelete(false);
+      if (method === "DELETE") setNotice("Review deleted.");
     } catch (err) {
       setError(err.message);
+      if (err.status === 404 || err.status === 409) {
+        try {
+          setFeedback(await loadFeedback(url));
+          setEditing(false);
+          setConfirmDelete(false);
+        } catch {
+          // Keep the mutation error and draft if refreshing also fails.
+        }
+      }
     } finally {
       pending.current = false;
       setBusy(false);
@@ -149,6 +190,7 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
     <section className="shop-panel" aria-labelledby="feedback-title">
       <h2 id="feedback-title">Reviews</h2>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
       {!feedback && !error && <p role="status">Loading reviews…</p>}
       {feedback && <>
         <ProductRating feedback={feedback} user={user} busy={busy} onSubmit={saveRating}
@@ -160,17 +202,54 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
             <p className="review-text">{review.body}</p>
           </article>
         ))}
-        {user && feedback.canReview && (
+        {myReview && (
+          <section className="own-review" aria-labelledby="own-review-title">
+            <h3 id="own-review-title">Your review</h3>
+            <p role="status">{REVIEW_STATUS_MESSAGES[myReview.status]}</p>
+            {confirmDelete ? (
+              <>
+                <p id="delete-review-prompt">Delete your review?</p>
+                <div className="review-actions" role="group" aria-labelledby="delete-review-prompt">
+                  <button type="button" className="primary-button" disabled={busy}
+                    onClick={() => changeReview("DELETE", { revision: myReview.revision })}>Delete review</button>
+                  <button type="button" className="outline-button" disabled={busy}
+                    onClick={() => setConfirmDelete(false)}>Cancel</button>
+                </div>
+              </>
+            ) : !editing && (
+              <div className="review-actions">
+                {feedback.eligibility?.eligible && (
+                  <button type="button" className="outline-button" disabled={busy} onClick={() => {
+                    setBody(myReview.body);
+                    setEditing(true);
+                    setError("");
+                  }}>Edit review</button>
+                )}
+                <button type="button" className="outline-button" disabled={busy}
+                  onClick={() => setConfirmDelete(true)}>Delete review</button>
+              </div>
+            )}
+          </section>
+        )}
+        {user && !confirmDelete && (feedback.canReview || editing) && (
           <form className="review-form" onSubmit={submitReview}>
-            <label htmlFor="review-body">Write a review</label>
+            <label htmlFor="review-body">{editing ? "Edit your review" : "Write a review"}</label>
+            {editing && myReview?.status === "approved" && <p>Edited reviews need approval before they appear again.</p>}
             <textarea id="review-body" value={body} maxLength={2000} rows={4} required
-              onChange={(event) => setBody(event.target.value)} />
-            <button className="primary-button" type="submit" disabled={busy || !body.trim()}>
-              Submit review
-            </button>
+              disabled={busy} onChange={(event) => setBody(event.target.value)} />
+            <div className="review-actions">
+              <button className="primary-button" type="submit" disabled={busy || !canSubmit}>
+                {editing ? "Save changes" : myReview ? "Submit review again" : "Submit review"}
+              </button>
+              {editing && <button type="button" className="outline-button" disabled={busy} onClick={() => {
+                setEditing(false);
+                setBody("");
+                setError("");
+              }}>Cancel</button>}
+            </div>
           </form>
         )}
-        {!feedback.canReview && (
+        {!myReview && !feedback.canReview && (
           <p role="status">
             {REVIEW_STATUS_MESSAGES[feedback.myReviewStatus] ?? ELIGIBILITY_MESSAGES[feedback.reviewReason]}
           </p>

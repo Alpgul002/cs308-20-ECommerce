@@ -9,10 +9,13 @@ const customer = {
   email: "demo@example.test",
   password: "Fictional-passphrase",
   taxId: "0000000000",
-  homeAddress: "42 Example Street"
+  address: {
+    fullName: "Demo Customer", phone: "05551234567", province: "İstanbul", district: "Tuzla",
+    neighborhood: "Orta", addressLine: "42 Example Street", title: "Home"
+  }
 };
 const user = {
-  id: 1, role: "customer", name: customer.name, email: customer.email, homeAddress: customer.homeAddress
+  id: 1, role: "customer", name: customer.name, email: customer.email, homeAddress: customer.address.addressLine
 };
 const items = [{ productId: "p-101", quantity: 2 }];
 const product = {
@@ -33,6 +36,9 @@ function mockStore({ guestItems = [], register = () => Response.json({ user }, {
       case "/api/auth/me": return Response.json({ error: "Please sign in." }, { status: 401 });
       case "/api/products": return Response.json({ products: [product] });
       case "/api/categories": return Response.json({ categories: [] });
+      case "/api/addresses": return Response.json({ addresses: [{
+        id: 1, ...customer.address, deliveryAddress: customer.address.addressLine
+      }] });
       case "/api/cart": return Response.json({ items: registered ? guestItems.map((item) => ({ ...item })) : guestItems });
       case "/api/auth/register": {
         const response = await register(request);
@@ -78,8 +84,9 @@ async function openRegistration({ checkout = false } = {}) {
   await click("Create account");
 }
 
-function fill(fields = customer) {
-  for (const [name, value] of Object.entries(fields)) {
+function fill({ address, ...fields } = customer) {
+  const { fullName: _accountName, ...addressFields } = address ?? {};
+  for (const [name, value] of Object.entries({ ...fields, ...addressFields })) {
     container.querySelector(`[name="${name}"]`).value = value;
   }
 }
@@ -123,7 +130,8 @@ describe("customer registration", () => {
     await act(async () => submit());
     expect([...container.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).toEqual([
       "Full name is required.", "Email is required.", "Password is required.",
-      "Tax ID is required.", "Home address is required."
+      "Tax ID is required.", "Phone number is required.", "Province is required.", "District is required.",
+      "Neighborhood is required.", "Street address is required."
     ]);
     fill({ ...customer, email: "invalid", taxId: "ABC", password: "short" });
     await act(async () => submit());
@@ -194,13 +202,16 @@ describe("customer registration", () => {
     await act(async () => resolveRegistration(Response.json({ user }, { status: 201 })));
   });
 
-  it("resumes checkout with the server's merged guest cart and the new home address", async () => {
+  it("resumes checkout with the merged guest cart and the saved registration address selected", async () => {
     mockStore({ guestItems: items });
     await openRegistration({ checkout: true });
     fill();
     await click("Create account");
     expect(container.querySelector("h1").textContent).toBe("Review your delivery");
-    expect(container.querySelector("textarea").value).toBe(customer.homeAddress);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(container.querySelector('input[type="radio"]')?.checked).toBe(true);
+    expect(container.textContent).toContain(customer.address.addressLine);
+    expect(container.querySelector("textarea")).toBeNull();
     expect(container.textContent).toContain("Quantity 2");
     expect(container.textContent).toContain("$259.98");
     const [quoteRequest] = fetchMock.mock.calls.filter(([url]) => url === "/api/cart/validate");

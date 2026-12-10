@@ -86,7 +86,7 @@ import {
               </button>
             </div>
           </section>
-          <ProductFeedback key={product.id} productId={product.id} user={user} onSignIn={onSignIn} />
+          <ProductFeedback key={`${product.id}:${user?.id ?? "guest"}`} productId={product.id} user={user} onSignIn={onSignIn} />
         </div>
       </main>
     );
