@@ -154,6 +154,7 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
               <MapPin size={20} aria-hidden="true" />
               <h2 id="payment-summary">Deliver to</h2>
             </div>
+            {draft.deliveryAddressTitle && <strong>{draft.deliveryAddressTitle}</strong>}
             <p className="checkout-address">{draft.deliveryAddress}</p>
             {draft.invoice && (
               <p className="payment-invoice-summary">

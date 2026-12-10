@@ -46,6 +46,7 @@ export async function placeMockOrder(draft, payment, key) {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": key },
     body: JSON.stringify({
+      deliveryAddressId: draft.deliveryAddressId,
       deliveryAddress: draft.deliveryAddress,
       invoice: draft.invoice ? invoicePayload(draft.invoice) : undefined,
       expectedTotalCents: draft.totalCents,

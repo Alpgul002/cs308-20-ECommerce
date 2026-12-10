@@ -1,12 +1,23 @@
 import { addProductRatings } from "./feedback.js";
+import { createAddressTable } from "./addresses.js";
 import { addInvoiceEmailJobs } from "./invoiceEmailJobs.js";
-import { addReviewModeration } from "./reviewSchema.js";
+import { addReviewModeration, addReviewRevision } from "./reviewSchema.js";
 import { seedCatalog } from "./seed.js";
 import { addDeliveryTimestamps } from "./deliveries.js";
 import { addCheckoutColumns } from "./orderSchema.js";
 import { addInvoiceDetails } from "./invoiceDetails.js";
 import { createShopTables } from "./shopSchema.js";
 
+function reconcileInvoiceAndAddressSchema(db) {
+  // The standalone address branch used v10 for its address table. Upgrade both
+  // histories by creating only the schema each database is missing.
+  if (!db.pragma("table_info(orders)").some(({ name }) => name === "invoice_type")) {
+    addInvoiceDetails(db);
+  }
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'saved_addresses'").get()) {
+    createAddressTable(db);
+  }
+}
 
 // Schema history, tracked with SQLite's PRAGMA user_version.
 // Rules: never edit a migration that is already merged. To change the schema,
@@ -94,7 +105,9 @@ export const migrations = [
   { version: 7, name: "invoice-email-jobs", up: addInvoiceEmailJobs },
   { version: 8, name: "review-moderation", up: addReviewModeration },
   { version: 9, name: "delivery-status-timestamps", up: addDeliveryTimestamps },
-  { version: 10, name: "invoice-billing-details", up: addInvoiceDetails }
+  { version: 10, name: "invoice-billing-details", up: addInvoiceDetails },
+  { version: 11, name: "review-revision", up: addReviewRevision },
+  { version: 12, name: "saved-addresses-and-invoice-reconciliation", up: reconcileInvoiceAndAddressSchema }
 ];
 
 export function runMigrations(db, list = migrations) {

@@ -12,7 +12,7 @@ const queuePath = "/api/admin/reviews";
 const feedbackPath = "/api/products/p-101/feedback";
 const comment = (id) => ({
   id, productId: "p-101", productName: "Studio Headphones", authorId: 2, author: "Demo Buyer",
-  body: `Test comment #${id}`, createdAt: "2026-12-02T08:00:00.000Z", status: "pending"
+  body: `Test comment #${id}`, createdAt: "2026-12-02T08:00:00.000Z", status: "pending", revision: "first"
 });
 const json = (data, status = 200) => Response.json(data, { status });
 const page = (reviews, nextAfter = null) => json({ reviews, nextAfter });
@@ -143,7 +143,7 @@ describe("pending review queue", () => {
       await render();
       await click(`${action} comment #1`);
       expect(fetch).toHaveBeenCalledWith(queuePath + "/1", expect.objectContaining({
-        method: "PATCH", credentials: "include", body: JSON.stringify({ status })
+        method: "PATCH", credentials: "include", body: JSON.stringify({ status, revision: "first" })
       }));
       expect(row(1)).toBeNull();
       expect(container.textContent).toContain(`Comment #1 was ${status}.`);
@@ -178,6 +178,21 @@ describe("pending review queue", () => {
     await click("Reject comment #1");
     expect(row(1)).toBeNull();
     expect(container.textContent).toContain("has already been decided");
+  });
+
+  it("reloads the edited comment before the manager can decide again", async () => {
+    let edited = false;
+    mockApi({
+      load: () => page([edited ? { ...comment(1), body: "Edited comment", revision: "second" } : comment(1)]),
+      decide: () => {
+        edited = true;
+        return fail(409, "review_changed");
+      }
+    });
+    await render();
+    await click("Approve comment #1");
+    expect(row(1).textContent).toContain("Edited comment");
+    expect(container.textContent).toContain("Review the new version before deciding.");
   });
 
   it("shows forbidden instead of leaving a queue visible", async () => {
@@ -230,8 +245,12 @@ it("preserves submission, pending/rejected notices, and approved visibility on c
     canReview: true,
     reviews: [{ id: 7, author: "Demo Reviewer", body: "Approved comment" }]
   };
-  vi.stubGlobal("fetch", vi.fn(async (url) => {
-    if (url === feedbackPath + "/reviews") state = { ...state, canReview: false, myReviewStatus: "pending" };
+  vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+    if (url === feedbackPath + "/reviews") {
+      const review = { id: 8, body: JSON.parse(options.body).body, revision: "first", status: "pending" };
+      state = { ...state, canReview: false, myReviewStatus: "pending", myReview: review };
+      return json({ ok: true, review }, 201);
+    }
     return json(state);
   }));
   await render(<ProductFeedback productId="p-101" user={customer} />);
@@ -240,7 +259,7 @@ it("preserves submission, pending/rejected notices, and approved visibility on c
   expect(container.textContent).toContain("Your review is awaiting approval.");
   expect(container.textContent).toContain("Approved comment");
   expect(container.textContent).not.toContain("Private comment");
-  state = { ...state, myReviewStatus: "rejected" };
+  state = { ...state, canReview: true, myReviewStatus: "rejected", myReview: { ...state.myReview, status: "rejected" } };
   await render(<ProductFeedback key="after-decision" productId="p-101" user={customer} />);
   expect(container.textContent).toContain("Your review was declined.");
   expect(container.textContent).not.toContain("Private comment");

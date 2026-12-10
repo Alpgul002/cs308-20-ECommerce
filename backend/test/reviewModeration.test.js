@@ -104,6 +104,75 @@ test("only a product manager can access the queue and the first valid decision i
   assert.deepEqual({ id, status, moderatedBy, moderatedAt }, committed);
 });
 
+test("a declined review can be resubmitted and edited, and only its owner can remove it", async (t) => {
+  const { db, app } = createTestApp();
+  t.after(() => db.close());
+  const buyer = await signUpCustomer(app);
+  const other = await signUpCustomer(app, { name: "Other Buyer", email: "other@example.com" });
+  await addDeliveredPurchase(db, buyer);
+  await addDeliveredPurchase(db, other);
+  const manager = await signInAsStaff(app, db, ROLES.PRODUCT_MANAGER);
+  const reviewsUrl = productPath + "/reviews";
+  await buyer.put(productPath + "/rating").send({ value: 4 }).expect(200);
+  const { body: { review: initial } } = await buyer.post(reviewsUrl).send({ body: "First version" }).expect(201);
+  const reviewUrl = `${reviewsUrl}/${initial.id}`;
+  const decisionUrl = `${queuePath}/${initial.id}`;
+  await manager.patch(decisionUrl).send({ status: "rejected", revision: initial.revision }).expect(200);
+
+  const { body: declined } = await buyer.get(productPath).expect(200);
+  assert.equal(declined.canReview, true);
+  assert.deepEqual(declined.myReview, { ...initial, status: "rejected" });
+  const { body: otherFeedback } = await other.get(productPath).expect(200);
+  assert.equal(otherFeedback.myReview, null);
+  assert.deepEqual(otherFeedback.reviews, []);
+  await other.patch(reviewUrl).send({ body: "Not mine", revision: initial.revision }).expect(404);
+  await other.delete(reviewUrl).send({ revision: initial.revision }).expect(404);
+  await request(app).delete(reviewUrl).send({ revision: initial.revision }).expect(401);
+
+  const { body: { review: retry } } = await buyer.post(reviewsUrl).send({ body: "  Second version  " }).expect(201);
+  assert.equal(retry.id, initial.id);
+  assert.equal(retry.body, "Second version");
+  assert.equal(retry.status, "pending");
+  assert.notEqual(retry.revision, initial.revision);
+  await buyer.post(reviewsUrl).send({ body: "One review per person" }).expect(409);
+  await buyer.patch(reviewUrl).send({ body: " ", revision: retry.revision }).expect(400);
+  await buyer.patch(reviewUrl).send({ body: "a".repeat(2001), revision: retry.revision }).expect(400);
+  await buyer.delete(reviewUrl).send({ revision: initial.revision }).expect(409);
+
+  const { body: { review: edited } } = await buyer.patch(reviewUrl)
+    .send({ body: "Third version", revision: retry.revision }).expect(200);
+  const stale = await manager.patch(decisionUrl).send({ status: "approved", revision: retry.revision }).expect(409);
+  assert.equal(stale.body.code, "review_changed");
+  await manager.patch(decisionUrl).send({ status: "approved", revision: edited.revision }).expect(200);
+  const { body: published } = await other.get(productPath).expect(200);
+  assert.deepEqual(published.reviews.map(({ body }) => body), ["Third version"]);
+
+  const { body: { review: updated } } = await buyer.patch(reviewUrl)
+    .send({ body: "Fourth version", revision: edited.revision }).expect(200);
+  assert.equal(updated.status, "pending");
+  assert.deepEqual((await other.get(productPath).expect(200)).body.reviews, []);
+  const { body: { reviews: queue } } = await manager.get(queuePath).expect(200);
+  assert.equal(queue[0].body, "Fourth version");
+  assert.equal(queue[0].moderatedBy, null);
+  assert.equal(queue[0].moderatedAt, null);
+  await manager.patch(decisionUrl).send({ status: "approved", revision: updated.revision }).expect(200);
+  await other.put(reviewUrl + "/like").send({ liked: true }).expect(200);
+
+  await buyer.delete(reviewUrl).send({ revision: updated.revision }).expect(200, { ok: true });
+  assert.deepEqual((await other.get(productPath).expect(200)).body.reviews, []);
+  const { body: afterDelete } = await buyer.get(productPath).expect(200);
+  assert.equal(afterDelete.myReview, null);
+  assert.equal(afterDelete.canReview, true);
+  assert.deepEqual(afterDelete.rating, { average: 4, count: 1, myRating: 4 });
+  assert.equal(db.prepare("SELECT count(*) AS n FROM review_likes").get().n, 0);
+
+  const { body: { review: recreated } } = await buyer.post(reviewsUrl).send({ body: "New review" }).expect(201);
+  assert.equal(recreated.status, "pending");
+  assert.notEqual(recreated.revision, updated.revision);
+  await manager.patch(`${queuePath}/${recreated.id}`)
+    .send({ status: "approved", revision: updated.revision }).expect(409);
+});
+
 test("migration queues existing reviews for moderation and preserves ratings and likes", async (t) => {
   const db = new Database(":memory:");
   t.after(() => db.close());
@@ -122,6 +191,7 @@ test("migration queues existing reviews for moderation and preserves ratings and
     FROM reviews WHERE id = 42
   `).get(), { body: "Legacy review", status: "pending", moderator: null, decidedAt: null });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM review_likes WHERE review_id = 42").get().n, 1);
+  assert.match(db.prepare("SELECT revision FROM reviews WHERE id = 42").get().revision, /^[a-f0-9]{32}$/);
   const { body } = await request(createApp(db)).get(productPath).expect(200);
   assert.deepEqual(body.reviews, []);
   assert.deepEqual(body.rating, { average: 4, count: 1, myRating: null });

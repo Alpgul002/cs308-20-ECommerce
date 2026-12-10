@@ -1,4 +1,5 @@
 import { ROLES, hashPassword } from "./auth.js";
+import { insertAddress, legacyAddress } from "./addresses.js";
 
 // Fake demo content only. Runs once, from the first migration.
 const categories = [
@@ -53,7 +54,12 @@ export async function seedDemoUsers(db, password, { rounds } = {}) {
   for (const user of demoUsers) {
     if (exists.get(user.email)) continue;
     const hash = await hashPassword(password, rounds);
-    insert.run(user.name, user.email, user.taxId ?? null, user.homeAddress ?? null, hash, user.role);
+    db.transaction(() => {
+      const { lastInsertRowid } = insert.run(user.name, user.email, user.taxId ?? null, user.homeAddress ?? null, hash, user.role);
+      if (user.role === ROLES.CUSTOMER) {
+        insertAddress(db, lastInsertRowid, legacyAddress(user.name, user.homeAddress));
+      }
+    }).immediate();
     created += 1;
   }
   return created;

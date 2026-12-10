@@ -11,3 +11,10 @@ export function addReviewModeration(db) {
     CREATE INDEX idx_reviews_public_product ON reviews(product_id, id) WHERE moderation_status = 'approved';
   `);
 }
+
+export function addReviewRevision(db) {
+  db.exec(`
+    ALTER TABLE reviews ADD COLUMN revision TEXT NOT NULL DEFAULT '';
+    UPDATE reviews SET revision = lower(hex(randomblob(16)));
+  `);
+}
