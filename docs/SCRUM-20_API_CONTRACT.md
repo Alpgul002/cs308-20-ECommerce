@@ -135,6 +135,7 @@ Idempotency-Key: demo-checkout-0001
     "cardNumber": "4242424242424242", "cardHolder": "Demo Customer",
     "expiryMonth": 12, "expiryYear": 2030, "cvc": "123"
   },
+  "deliveryAddressId": 1,
   "deliveryAddress": "1 Example Street, Test City",
   "invoice": {
     "type": "corporate", "name": "Example Bilisim Ltd. Sti.",
@@ -296,6 +297,8 @@ Only a product manager can use these admin routes. Each queue row has `id`, `pro
 `moderatedAt` and `revision`. The moderation screen sends the displayed revision with
 its decision and reloads the queue on a revision conflict. The API accepts older
 moderation clients that omit the revision. Migration 11 assigns revisions to existing comments.
+Migration 12 reconciles the invoice and saved-address branches. It creates any missing
+invoice columns or address table and preserves the data already present in either schema.
 
 Code for planning items S3-28, S3-29 and S3-30 is in `shopRoutes.js`, `feedback.js`,
 `reviewModerationRoutes.js` and `reviewSchema.js`.
