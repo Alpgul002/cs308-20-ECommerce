@@ -8,10 +8,22 @@ import { HttpError } from "./errors.js";
 import { mergeGuestCart } from "./cartRoutes.js";
 import { GUEST_CART_COOKIE, SESSION_COOKIE, requireAuth } from "./middleware.js";
 
-export function createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, registerLimit }) {
+export function createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit }) {
   const router = Router();
   const cookieOptions = { httpOnly: true, sameSite: "lax", secure: cookieSecure, path: "/" };
 
+  // Failed attempts only, counted per IP across all emails, so one client cannot try a
+  // password against many accounts (password spraying). It is higher than the per-email
+  // limit below, so a few typos on a shared network do not lock everyone out.
+  const loginIpLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: loginIpLimit,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(req.ip),
+    message: { error: "Too many sign-in attempts. Please try again later." }
+  });
   // Failed attempts only, counted per IP + email: one person's typos cannot lock out others.
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -57,7 +69,7 @@ export function createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, r
     res.status(201).json({ user, cartAdjustments });
   });
 
-  router.post("/login", loginLimiter, async (req, res) => {
+  router.post("/login", loginIpLimiter, loginLimiter, async (req, res) => {
     const credentials = validateLogin(req.body);
     const user = await authenticate(db, credentials, { rounds: bcryptRounds });
     // One message for both cases, so the response does not reveal which emails are registered.

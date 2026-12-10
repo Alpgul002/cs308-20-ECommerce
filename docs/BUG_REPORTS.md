@@ -13,6 +13,7 @@ has a regression test carrying its ID, so `npm test` fails if it comes back.
 | BUG-05 | Server claims to be running when its port is busy | Medium | Fixed |
 | BUG-06 | Emptied catalog comes back after a restart | High | Fixed |
 | BUG-07 | CORS does not allow credentials | High | Fixed |
+| BUG-08 | Password guessing across many emails is not rate limited | Medium | Fixed |
 
 ## BUG-01: Oversized JSON body returns 500
 
@@ -68,6 +69,16 @@ has a regression test carrying its ID, so `npm test` fails if it comes back.
 - **Actual:** the header is missing, so a browser calling the API directly would drop the session cookie. Requests through the Vite proxy are same-origin and were not affected. Only one origin could be configured as well.
 - **Fix:** `credentials: true` and a comma-separated `CORS_ORIGIN` list (`backend/src/app.js`).
 
+## BUG-08: Password guessing across many emails is not rate limited
+
+Found in Sprint 3 on commit `dbcff03` (`feature/ozan-sprint3-demo`). It was first listed below as a known issue during SCRUM-13.
+
+- **Steps:** from one client, send `POST /api/auth/login` 40 times, each with a different email and the same wrong password.
+- **Expected:** after enough failures, the client gets 429, whichever emails it uses.
+- **Actual:** all 40 requests return 401. Only repeated attempts on one email were limited (10 failures, then 429), so one password could be tried against every account (password spraying).
+- **Cause:** the only login limiter counted failures per IP + email (`backend/src/authRoutes.js`).
+- **Fix:** a second limiter counts failed sign-ins per IP across all emails, 50 per 15 minutes. It is set higher than the per-email limit of 10, so a few typos on a shared network do not block everyone. Successful sign-ins are not counted. Both limits can be set through `createApp` (`loginLimit`, `loginIpLimit`).
+
 ## Known issues, not fixed
 
 These are reported rather than changed because they fall outside SCRUM-13 or need a team decision.
@@ -75,6 +86,6 @@ These are reported rather than changed because they fall outside SCRUM-13 or nee
 - **The login page is not connected yet.** `frontend/src/App.jsx` still answers every sign-in with "Sign-in is temporarily unavailable". The API is ready; see `docs/SCRUM-13_TEAM_NOTES.md`.
 - **The cart subtotal includes unavailable lines.** `validateCart` adds out-of-stock and over-stock quantities to `subtotalCents`. Checkout must not charge this number without deciding how to treat those lines.
 - **Tax ID and home address are stored as plain text.** They must stay readable for invoices and delivery, so hashing cannot apply. PDF item 17 lists user accounts as sensitive, so the team should decide whether to encrypt them.
-- **The login rate limit lives in memory.** It resets on restart, and it counts per IP and email, so trying one password against many emails is not limited.
+- **The login rate limits live in memory.** They reset on restart and are not shared between server processes.
 - **No `package-lock.json` is committed.** CI and every teammate can install different dependency versions.
 - **CI does not run when this branch is pushed.** `.github/workflows/checks.yml` only matches `main` and `feature/**` on push. It does run on pull requests.

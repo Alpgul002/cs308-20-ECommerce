@@ -29,6 +29,7 @@ export function createApp(db, options = {}) {
     cookieSecure = process.env.NODE_ENV === "production",
     bcryptRounds = DEFAULT_BCRYPT_ROUNDS,
     loginLimit = 10,
+    loginIpLimit = 50,
     registerLimit = 30,
     bank = createMockBank()
   } = options;
@@ -47,7 +48,7 @@ export function createApp(db, options = {}) {
     res.json({ status: "ok", service: "cs308-store-api" });
   });
 
-  app.use("/api/auth", createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, registerLimit }));
+  app.use("/api/auth", createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit }));
 
   app.get("/api/categories", (_req, res) => {
     res.set("Cache-Control", "no-store");

@@ -312,6 +312,37 @@ test("successful logins do not use up the limit", async () => {
   limited.db.close();
 });
 
+test("BUG-08 one client trying a password against many emails is rate limited", async () => {
+  const limited = createTestApp({ loginIpLimit: 5 });
+  const attempt = (email) => request(limited.app).post("/api/auth/login").send({ email, password: "Winter2026!" });
+  for (let i = 0; i < 5; i += 1) await attempt(`user${i}@example.com`).expect(401);
+  const blocked = await attempt("user5@example.com").expect(429);
+  assert.equal(blocked.body.error, "Too many sign-in attempts. Please try again later.");
+  limited.db.close();
+});
+
+test("the per-client login limit counts only failed sign-ins", async () => {
+  const limited = createTestApp({ loginIpLimit: 2 });
+  const login = (email, password) => request(limited.app).post("/api/auth/login").send({ email, password });
+  await request(limited.app).post("/api/auth/register").send(validCustomer()).expect(201);
+  await login("someone@example.com", "wrong-password").expect(401);
+  for (let i = 0; i < 3; i += 1) await login("ayse@example.com", "correct-horse-1").expect(200);
+  await login("other@example.com", "wrong-password").expect(401);
+  await login("third@example.com", "wrong-password").expect(429);
+  limited.db.close();
+});
+
+test("the per-client login limit is on by default and above the per-email limit", async () => {
+  const db = createDatabase(":memory:");
+  const app = createApp(db, { bcryptRounds: FAST_ROUNDS });
+  const attempt = (i) => request(app).post("/api/auth/login").send({ email: `user${i}@example.com`, password: "Winter2026!" });
+  const statuses = [];
+  for (let i = 0; i < 51; i += 1) statuses.push((await attempt(i)).status);
+  assert.deepEqual(statuses.slice(0, 50), Array(50).fill(401));
+  assert.equal(statuses[50], 429);
+  db.close();
+});
+
 test("sign-ups are rate limited", async () => {
   const limited = createTestApp({ registerLimit: 1 });
   await request(limited.app).post("/api/auth/register").send(validCustomer()).expect(201);

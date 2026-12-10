@@ -9,7 +9,9 @@ export const STAFF_PASSWORD = "staff-password-1";
 
 export function createTestApp(options = {}) {
   const db = createDatabase(":memory:");
-  const app = createApp(db, { bcryptRounds: FAST_ROUNDS, loginLimit: 1000, registerLimit: 1000, ...options });
+  const app = createApp(db, {
+    bcryptRounds: FAST_ROUNDS, loginLimit: 1000, loginIpLimit: 1000, registerLimit: 1000, ...options
+  });
   return { db, app };
 }
 
