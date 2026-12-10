@@ -40,7 +40,7 @@ for (const width of [1280, 390]) {
       await checkout.click();
       await expect(proceed).toBeEnabled();
       await proceed.click();
-      await expect(page.getByRole("heading", { name: "Mock payment" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Payment", exact: true })).toBeVisible();
       await expect(page.locator(".checkout-total strong")).toHaveText("$1,100.00");
       expect(await noOverflow()).toBe(true);
     } finally {
