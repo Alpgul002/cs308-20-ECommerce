@@ -7,11 +7,11 @@ npm ci
 npm run demo
 ```
 
-Open http://127.0.0.1:5173/. The terminal prints the temporary customer and manager password and the local SMTP inbox path. Each rehearsal uses a fresh SQLite database. The team's ordinary development entry point remains `npm run dev`.
+Open http://127.0.0.1:5173/. The terminal prints the temporary manager password. Each rehearsal uses a fresh SQLite database with product A out of stock, B at one unit, and C at 34 units. Register a new customer in the UI and use a separate browser profile for the manager. On Windows, `START-DEMO.cmd` also starts the store. The team's ordinary development entry point remains `npm run dev`.
 
-[Ozan’ın Türkçe demo rehberi, görevleri ve test kanıtları](docs/SPRINT3_OZAN_HANDOFF.md) · [Sprint 3 API contract](docs/SCRUM-20_API_CONTRACT.md)
+[11 Aralık: beş dakikalık demo ve 24 adım](docs/PROGRESS_DEMO_RUNBOOK.md) · [Current evidence and remaining checks](docs/DEMO_READINESS_2026-12-10.md) · [Sprint 3 API contract](docs/SCRUM-20_API_CONTRACT.md)
 
-The guide covers the integrated storefront, E01–E08 checks, and outstanding team release approvals. The original project setup and sprint history follow below.
+Email defaults to **local SMTP capture**, not delivery to a real inbox. Copy `.env.demo.example` to `.env.demo`, configure your provider and set `DEMO_MAIL_MODE=external` for real email. Never commit that file. External inbox receipt still needs a manual check. Run `npm run test:demo` for the full UI flow and `npm run test:rehearsal` to check the launcher against a separate local SMTP receiver. `npm run check` includes both. The [4 December handoff](docs/SPRINT3_OZAN_HANDOFF.md) remains historical evidence; the original project setup and sprint history follow below.
 
 ---
 # Orbit Store — CS308 Online Store Project

@@ -328,7 +328,7 @@ The two allowed steps are `processing → in-transit → delivered`. A 409 retur
 
 ## 9. Schema and review
 
-Migration 4 adds carts, orders, payments and reviews. Migration 5 adds checkout snapshots and idempotency. Migrations 6, 7, 8 and 9 add ratings, invoice email jobs, review moderation and delivery timestamps respectively. Recovery reads the existing attempts table.
+Migration 4 adds carts, orders, payments and reviews. Migration 5 adds checkout snapshots and idempotency. Migrations 6, 7, 8 and 9 add ratings, invoice email jobs, review moderation and delivery timestamps respectively. Migration 10 adds the invoice buyer/billing snapshot used by individual and corporate invoices (SCRUM-45). Recovery reads the existing attempts table.
 
 The paid order snapshots its address, item names and prices. The email queue stores the recipient when checkout commits. The JSON invoice reads the account's current email address. The PDF uses the stored name, address, line items and payment amount.
 
