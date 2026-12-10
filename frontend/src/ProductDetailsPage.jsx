@@ -37,7 +37,7 @@ import {
                   : <CheckCircle2 size={17} />}
                 {soldOut
                   ? "Currently out of stock"
-                  : `${product.stock} pieces available`}
+                  : product.stock === 1 ? "Last 1 unit" : `${product.stock} pieces available`}
               </div>
   
               <dl className="spec-grid">

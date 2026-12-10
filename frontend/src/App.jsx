@@ -94,7 +94,7 @@ function ProductCard({ product, onAdd, onDetails, cartBusy }) {
         aria-label={`View ${product.name} details`}>
         <ProductArt product={product} />
         <span className={`stock-tag ${soldOut ? "stock-tag--out" : ""}`}>
-          {soldOut ? "Sold out" : `${product.stock} in stock`}
+          {soldOut ? "Sold out" : product.stock === 1 ? "Last 1 unit" : `${product.stock} in stock`}
         </span>
       </button>
       <div className="product-card-body">
