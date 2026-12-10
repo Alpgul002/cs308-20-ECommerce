@@ -25,11 +25,11 @@ export async function openPayment(page, name) {
   await page.getByRole("button", { name: "Continue to payment" }).click();
 }
 
-export async function submitPayment(page, number = TEST_CARDS.approved) {
-  await page.getByLabel("Test card number").fill(number);
-  await page.getByLabel("Test cardholder name").fill("Demo Buyer");
+export async function submitPayment(page, number = TEST_CARDS.approved, cvc = "123") {
+  await page.getByLabel("Card number").fill(number);
+  await page.getByLabel("Cardholder name").fill("Demo Buyer");
   await page.getByLabel("Expiry month").fill("12");
   await page.getByLabel("Expiry year").fill("2099");
-  await page.getByLabel("Test security code").fill("123");
-  await page.getByRole("button", { name: /^(Place test order|Retry mock payment)$/ }).click();
+  await page.getByLabel("Security code").fill(cvc);
+  await page.getByRole("button", { name: /^(Place order|Retry payment)$/ }).click();
 }

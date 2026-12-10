@@ -203,3 +203,48 @@ describe("PDF download", () => {
     expect(button("Download PDF invoice").disabled).toBe(false);
   });
 });
+
+describe("formal invoice (SCRUM-45)", () => {
+  const formal = {
+    ...invoice,
+    seller: { name: "Orbit Store Elektronik A.Ş.", address: "Tuzla, İstanbul", taxOffice: "Tuzla", taxId: "6400000027", email: "billing@orbit.test" },
+    buyer: { type: "corporate", name: "Yilmaz Bilisim Ltd. Sti.", taxId: "1234567890", taxOffice: "Kadikoy", address: "Moda Cad. 5, Kadikoy" },
+    vat: { pricesIncludeVat: true, ratePercent: 20, netCents: 21665, vatCents: 4333 }
+  };
+
+  it("shows seller, corporate buyer, ship-to address and the VAT inside the total", async () => {
+    stubFetch(() => json({ invoice: formal }));
+    await render();
+    await click("View invoice");
+    const details = container.querySelector('[aria-label="Invoice for order #17"]');
+    for (const value of [
+      "Corporate invoice", "Orbit Store Elektronik A.Ş.", "VKN: 6400000027",
+      "Yilmaz Bilisim Ltd. Sti.", "Tax office: Kadikoy", "VKN: 1234567890",
+      "Ship to", "42 Example Street", "Total excluding VAT", "$216.65", "VAT (20% on $216.65)", "$43.33", "$259.98"
+    ]) {
+      expect(details.textContent).toContain(value);
+    }
+    expect([...details.querySelectorAll("thead th")].map((cell) => cell.textContent))
+      .toEqual(["Description", "Quantity", "Unit price", "VAT", "Amount"]);
+    expect(details.textContent).not.toMatch(/9876|secret|billing@orbit/);
+  });
+
+  it("does not repeat the delivery address when it is also the billing address", async () => {
+    stubFetch(() => json({ invoice: { ...formal, buyer: { ...formal.buyer, type: "individual", taxId: null, address: invoice.deliveryAddress } } }));
+    await render();
+    await click("View invoice");
+    const details = container.querySelector('[aria-label="Invoice for order #17"]');
+    expect(details.textContent).toContain("Individual invoice");
+    expect(details.textContent).not.toContain("Ship to");
+    expect(details.textContent).not.toMatch(/TCKN|VKN: 1234567890/);
+  });
+
+  it("projects only the printed invoice fields", async () => {
+    stubFetch(() => json({ invoice: formal }));
+    const result = await loadInvoice(17);
+    expect(result.buyer).toEqual(formal.buyer);
+    expect(result.vat).toEqual({ ratePercent: 20, netCents: 21665, vatCents: 4333 });
+    expect(result.seller).not.toHaveProperty("email");
+    expect(JSON.stringify(result)).not.toMatch(/9876|secret/);
+  });
+});

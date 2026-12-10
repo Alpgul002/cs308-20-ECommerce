@@ -6,9 +6,11 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { sendJson } from "./api.js";
+import InvoiceDetailsFields from "./InvoiceDetailsFields.jsx";
 import ProductArt from "./ProductArt.jsx";
 import { formatPrice } from "./cart.js";
 import SavedAddresses, { useSavedAddresses } from "./SavedAddresses.jsx";
+import { EMPTY_INVOICE, validateInvoiceDraft } from "./invoiceDetails.js";
 
 export default function CheckoutPage({
   user,
@@ -16,6 +18,7 @@ export default function CheckoutPage({
   productsById,
   cartNotice,
   initialAddressId,
+  initialInvoice = EMPTY_INVOICE,
   onQuote,
   onBack,
   onContinue,
@@ -27,6 +30,11 @@ export default function CheckoutPage({
   const selected = book.addresses.find((address) => address.id === selectedId) ?? book.addresses[0];
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState("");
+  const [invoice, setInvoice] = useState(initialInvoice);
+  const [invoiceErrors, setInvoiceErrors] = useState({});
+  const invoiceInputs = {
+    invoiceName: useRef(null), invoiceTaxId: useRef(null), invoiceTaxOffice: useRef(null), billingAddress: useRef(null)
+  };
   const [retry, setRetry] = useState(0);
   const backButton = useRef(null);
 
@@ -57,10 +65,19 @@ export default function CheckoutPage({
   function continueToPayment() {
     if (!cart.length || !quote?.valid || error || !selected || changingAddress) return;
 
+    const errors = validateInvoiceDraft(invoice, user.name);
+    setInvoiceErrors(errors);
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      invoiceInputs[firstError].current?.focus();
+      return;
+    }
+
     onContinue({
       deliveryAddressId: selected.id,
       deliveryAddress: selected.deliveryAddress,
       deliveryAddressTitle: selected.title,
+      invoice,
       totalCents: quote.subtotalCents
     });
   }
@@ -72,7 +89,7 @@ export default function CheckoutPage({
           type="button"
           className="login-back"
           ref={backButton}
-          onClick={() => onBack(selected?.id)}
+          onClick={() => onBack(selected?.id, invoice)}
         >
           <ArrowLeft size={18} />
           Back to bag
@@ -126,6 +143,18 @@ export default function CheckoutPage({
             >
               <SavedAddresses book={book} userName={user.name} selectedId={selected?.id}
                 onSelect={setSelectedId} onChanging={setChangingAddress} onSignIn={onSignIn} />
+
+              <h3 className="invoice-details-title">Invoice details</h3>
+              <InvoiceDetailsFields
+                value={invoice}
+                accountName={user.name}
+                errors={invoiceErrors}
+                fieldRefs={invoiceInputs}
+                onChange={(next) => {
+                  setInvoice(next);
+                  setInvoiceErrors({});
+                }}
+              />
 
               <p className="checkout-help">
                 <CheckCircle2 size={15} />

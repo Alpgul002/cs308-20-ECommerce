@@ -61,6 +61,7 @@ export function createCheckoutRouter(db, bank) {
         customerName: req.user.name,
         deliveryAddress,
         deliveryAddressId: req.body?.deliveryAddressId,
+        invoice: req.body?.invoice,
         expectedTotalCents,
         charge: ({ amountCents }) => bank.charge({ amountCents, card })
       });

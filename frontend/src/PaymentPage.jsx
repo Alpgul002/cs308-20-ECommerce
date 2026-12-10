@@ -1,9 +1,18 @@
 import { ArrowLeft, CreditCard, MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatPrice } from "./cart.js";
-import { placeMockOrder, TEST_CARDS, validateTestPayment } from "./payment.js";
+import { formatCardNumber, placeMockOrder, validatePayment } from "./payment.js";
 
 import { beginAttempt, finishAttempt } from "./checkoutAttempt.js";
+
+function updateCardNumber(event) {
+  const input = event.currentTarget;
+  const formatted = formatCardNumber(input.value);
+  if (formatted === input.value) return;
+  const caret = formatCardNumber(input.value.slice(0, input.selectionStart)).length;
+  input.value = formatted;
+  input.setSelectionRange(caret, caret);
+}
 
 export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn, onSuccess }) {
   const [processing, setProcessing] = useState(false);
@@ -42,7 +51,7 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
     fields.cardNumber.value = "";
     fields.cvc.value = "";
 
-    const validation = validateTestPayment(payment);
+    const validation = validatePayment(payment);
     setErrors(validation);
     const firstError = Object.keys(validation)[0];
     if (firstError) {
@@ -70,7 +79,7 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
         totalCents: error.totalCents,
         message: status >= 400 && status < 500
           ? error.message
-          : "We could not confirm the payment. Enter a test card number and retry here to check the same attempt."
+          : "We could not confirm the payment. Re-enter your card details and retry to check the same attempt."
       });
     } finally {
       inFlight.current = false;
@@ -87,9 +96,7 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
         </button>
         <div className="checkout-heading">
           <div>
-            <p className="eyebrow">TEST CHECKOUT</p>
-            <h1 ref={heading} tabIndex={-1}>Mock payment</h1>
-            <p>Use the test details below. No real money will be charged.</p>
+            <h1 ref={heading} tabIndex={-1}>Payment</h1>
           </div>
           <ol className="checkout-step" aria-label="Checkout progress">
             <li>Delivery</li>
@@ -101,29 +108,20 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
           <section className="checkout-card" aria-labelledby="payment-title">
             <div className="checkout-card-title">
               <CreditCard size={20} aria-hidden="true" />
-              <h2 id="payment-title">Test card details</h2>
+              <h2 id="payment-title">Card details</h2>
             </div>
             <fieldset className="payment-fields" disabled={processing || needsReview}>
-              <legend className="sr-only">Test card details</legend>
+              <legend className="sr-only">Card details</legend>
               <label className="checkout-field">
-                Test card number
-                <input name="cardNumber" type="text" inputMode="numeric" placeholder="Enter a test card number" required
+                Card number
+                <input name="cardNumber" type="text" inputMode="numeric" required onChange={updateCardNumber}
                   aria-invalid={Boolean(errors.cardNumber)}
-                  aria-describedby={errors.cardNumber ? "card-error test-card-help" : "test-card-help"} />
+                  aria-describedby={errors.cardNumber ? "card-error" : undefined} />
               </label>
               {errors.cardNumber && <p className="checkout-error" id="card-error">{errors.cardNumber}</p>}
-              <details id="test-card-help" className="checkout-help">
-                <summary>View test card numbers</summary>
-                <ul>
-                  {Object.entries(TEST_CARDS).map(([number, result]) => (
-                    <li key={number}>{result} · {number.match(/.{4}/g).join(" ")}</li>
-                  ))}
-                </ul>
-              </details>
-
               <label className="checkout-field">
-                Test cardholder name
-                <input name="cardHolder" placeholder="Test Customer" maxLength={100} required
+                Cardholder name
+                <input name="cardHolder" maxLength={100} required
                   aria-invalid={Boolean(errors.cardHolder)} aria-describedby={errors.cardHolder ? "holder-error" : undefined} />
               </label>
               {errors.cardHolder && <p className="checkout-error" id="holder-error">{errors.cardHolder}</p>}
@@ -143,8 +141,8 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
               {errors.expiry && <p className="checkout-error" id="expiry-error">{errors.expiry}</p>}
 
               <label className="checkout-field">
-                Test security code (use 123)
-                <input name="cvc" type="password" inputMode="numeric" maxLength={3} required
+                Security code
+                <input name="cvc" type="password" inputMode="numeric" maxLength={4} required
                   aria-invalid={Boolean(errors.cvc)} aria-describedby={errors.cvc ? "cvc-error" : undefined} />
               </label>
               {errors.cvc && <p className="checkout-error" id="cvc-error">{errors.cvc}</p>}
@@ -158,6 +156,13 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
             </div>
             {draft.deliveryAddressTitle && <strong>{draft.deliveryAddressTitle}</strong>}
             <p className="checkout-address">{draft.deliveryAddress}</p>
+            {draft.invoice && (
+              <p className="payment-invoice-summary">
+                {draft.invoice.type === "corporate"
+                  ? `Corporate invoice: ${draft.invoice.name.trim()}`
+                  : `Individual invoice: ${draft.invoice.name.trim() || "account name"}`}
+              </p>
+            )}
             <div className="checkout-total">
               <span>Total</span><strong>{formatPrice(draft.totalCents)}</strong>
             </div>
@@ -168,12 +173,12 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
                 {line.name}: requested {line.requested}, available {line.available}
               </p>)}
             </div>}
-            {processing && <p className="checkout-help" role="status">Processing test payment…</p>}
+            {processing && <p className="checkout-help" role="status">Processing payment…</p>}
             {failure?.status === 401 ? (
               <button type="button" className="primary-button wide" onClick={onSignIn}>Sign in again</button>
             ) : (
               <button type="submit" className="primary-button wide" disabled={processing || needsReview}>
-                {processing ? "Processing…" : failure && !needsReview ? "Retry mock payment" : "Place test order"}
+                {processing ? "Processing…" : failure && !needsReview ? "Retry payment" : "Place order"}
               </button>
             )}
             <button type="button" className="outline-button wide payment-cancel" disabled={processing || uncertain} onClick={onCancel}>

@@ -80,13 +80,14 @@ test("detail reload and browser back preserve the selected category", async ({ p
   await expect(page.getByRole("button", { name: "Audio 3", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("detail refresh reads changed price and stock from the real database", async ({ page }) => {
+test("detail reload reads changed price and stock from the real database", async ({ page }) => {
   await page.goto("/?product=p-101");
   await expect(page.locator(".detail-price")).toHaveText("$129.99");
   const db = createDatabase(process.env.E2E_DB_FILE);
   try {
     db.prepare("UPDATE products SET price_cents = 1999, stock = 0 WHERE id = 'p-101'").run();
-    await page.getByRole("button", { name: "Refresh product" }).click();
+    // A page reload must fetch the product again instead of showing stale data.
+    await page.reload();
     await expect(page.locator(".detail-price")).toHaveText("$19.99");
     await expect(page.getByRole("button", { name: "Out of stock", exact: true })).toBeDisabled();
   } finally {
