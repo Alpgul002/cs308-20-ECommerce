@@ -1,5 +1,7 @@
 # Ozan’ın CS308 ara demo rehberi
 
+> **10 Aralık güncellemesi:** Bu dosya 4 Aralık tesliminin tarihsel kaydıdır. Yönetici teslimat/yorum ekranları, yıldız puanlama ve resmî fatura ekranları artık ortak sürümde var. Güncel tam demo sırası, test kanıtları ve kalan işler için [11 Aralık demo rehberini](PROGRESS_DEMO_RUNBOOK.md) kullan. Aşağıdaki eski test sayıları ve “ekranlar yok” notları güncel durum değildir.
+
 4 Aralık 2026 · Sürüm adayı `feature/ozan-sprint3-demo` · Node.js 24
 
 ## Bugün prova yapmak için

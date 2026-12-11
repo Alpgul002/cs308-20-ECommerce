@@ -1,5 +1,7 @@
 # SCRUM-20 contract review
 
+> Current technical baseline, 10 December: schema v10 includes SCRUM-45 invoice billing snapshots. Delivery, rating, comment moderation and invoice screens are integrated. See [the current demo runbook](PROGRESS_DEMO_RUNBOOK.md). Earlier checks below remain historical evidence; they do not mean those screens are still missing. Team acceptance is still a human review, not inferred from passing tests.
+
 The **4 December** [contract](SCRUM-20_API_CONTRACT.md) describes delivery, PDF, mail and moderation through schema v9. The demo candidate uses the new customer-scoped checkout receipt lookup. Service owners can record acceptance in the candidate pull request.
 
 ## Historical checks on the 27 November baseline
