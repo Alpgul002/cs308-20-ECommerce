@@ -140,6 +140,31 @@ Yeniden deneme ödeme veya sipariş oluşturmadan aynı kayıt üzerinden işler
 kesinti yüzünden kaydedilemezse deneme 10 dakika sonra başarısız sayılır. Böyle bir durumda
 yeniden denemeden önce test posta kutusunu kontrol edin.
 
+### Gmail ile gerçek gönderim
+
+Demo planı faturanın gerçek bir posta kutusuna PDF eki olarak ulaşmasını istiyor; yerel posta
+yakalayıcı tek başına yeterli değil. Kod değişmeden Gmail ile şöyle çalışır:
+
+1. Gönderici Gmail hesabında **2-Step Verification**'ı açın (Google uygulama şifresini yalnız bu
+   durumda verir; normal şifreyle SMTP girişini 2022'den beri kabul etmiyor).
+2. https://myaccount.google.com/apppasswords sayfasında `Orbit Store` adıyla bir uygulama şifresi
+   oluşturun. 16 harflidir.
+3. `backend/.env` içinde: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_FROM` ve
+   `SMTP_USER` aynı Gmail adresi, `SMTP_PASSWORD` uygulama şifresi. Bu dosya Git'e girmez;
+   şifreyi commit'e, sohbete veya gruba yazmayın. Demo sunucusu kimin bilgisayarında çalışacaksa
+   ayar o bilgisayarın `backend/.env` dosyasında olmalıdır.
+4. `npm run check:smtp` çalıştırın. Komut Gmail'e sunucunun kullandığı ayarlarla giriş yapar,
+   şifreyi göstermez ve sorun varsa ne yapılacağını tek cümleyle söyler (örneğin normal şifre
+   girildiyse "16-letter App password" uyarısı).
+5. Uygulamayı başlatın, gerçek bir adresle müşteri hesabı açıp sipariş verin ve gelen kutusunu
+   (spam dahil) kontrol edin.
+
+Demodan sonra uygulama şifresi aynı sayfadan silinebilir; 2-Step kapatılırsa da iptal olur.
+
+**Doğrulama (11 Aralık 2026):** `main` (`a75796e`) üzerinde Gmail SMTP (465, TLS) ile verilen
+1 numaralı siparişin faturası (`INV-000001`) ilk denemede `sent` oldu ve PDF eki gerçek bir
+okul posta kutusuna ulaştı. Adres ve şifre bu belgeye yazılmamıştır.
+
 ## Kapsam dışında kalanlar
 
 - **S3-06:** ürün yöneticisinin teslimat ekranı. Teslimat API'si S3-23 ile hazır.

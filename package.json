@@ -13,6 +13,7 @@
     "dev": "concurrently -k -n api,web -c cyan,magenta \"npm run dev --workspace @cs308/backend\" \"npm run dev --workspace @cs308/frontend\"",
     "demo": "node backend/scripts/rehearse.mjs",
     "start:api": "npm run start --workspace @cs308/backend",
+    "check:smtp": "node backend/scripts/check-smtp.js",
     "build": "npm run build --workspace @cs308/frontend",
     "test": "npm run test --workspace @cs308/backend && npm run test --workspace @cs308/frontend",
     "test:e2e": "playwright test",
