@@ -80,7 +80,9 @@ test("professor progress demo: guest purchase through delivery, rating and moder
       await page.getByRole("button", { name: "Checkout", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
       await page.getByRole("button", { name: "Create account", exact: true }).click();
-      for (const [label, value] of [["Full name", customer.name], ["Email address", customer.email], ["Password", customer.password], ["Tax ID", customer.taxId], ["Home address", customer.homeAddress]]) {
+      // Registration asks for a structured delivery address (saved addresses); "Address title" defaults to Home.
+      for (const [label, value] of [["Full name", customer.name], ["Email address", customer.email], ["Password", customer.password], ["Tax ID", customer.taxId],
+        ["Phone number", "05551234567"], ["Province", "İstanbul"], ["District", "Tuzla"], ["Neighborhood", "Orta"], ["Street address", customer.homeAddress]]) {
         await page.getByLabel(label, { exact: true }).fill(value);
       }
       await page.getByRole("button", { name: "Create account", exact: true }).click();
