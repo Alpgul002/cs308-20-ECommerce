@@ -1,4 +1,4 @@
-import { LogIn, Star } from "lucide-react";
+import { BadgeCheck, Info, LogIn, MessageSquareText, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fetchJson, sendJson } from "./api.js";
 
@@ -23,15 +23,38 @@ async function loadFeedback(url) {
   };
 }
 
+const REVIEW_STATUS_LABELS = {
+  pending: "Pending approval",
+  rejected: "Declined",
+  approved: "Published"
+};
+
 const ratingReasons = {
   purchase_required: "You can rate this product after a paid purchase is delivered.",
   delivery_required: "You can rate this product once your order is delivered."
 };
 
-function ProductRating({ feedback, user, busy, onSubmit, onSignIn, result }) {
+function StarRow({ value, size = 16 }) {
+  const filled = Math.round(value ?? 0);
+  return (
+    <span className="star-row" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={size} className={n <= filled ? "is-filled" : undefined} />)}
+    </span>
+  );
+}
+
+function initials(name) {
+  const parts = String(name ?? "").trim().split(/\s+/).filter(Boolean);
+  const letters = (parts[0]?.[0] ?? "") + (parts.length > 1 ? parts.at(-1)[0] : "");
+  return letters.toUpperCase() || "?";
+}
+
+function ProductRating({ feedback, user, busy, onSubmit, onSignIn, result, showReason }) {
   const [draft, setDraft] = useState(null);
+  const [hover, setHover] = useState(null);
   const { average, count, myRating } = feedback.rating ?? { average: null, count: 0, myRating: null };
   const selected = draft ?? myRating;
+  const highlighted = hover ?? selected ?? 0;
   const expired = result.status === 401;
   const canRate = user && feedback.canRate && !expired && result.status !== 403;
 
@@ -44,29 +67,41 @@ function ProductRating({ feedback, user, busy, onSubmit, onSignIn, result }) {
 
   return (
     <section className="product-rating" aria-labelledby="product-rating-title">
-      <h3 id="product-rating-title">Product ratings</h3>
-      <p>
-        {count > 0
-          ? `${average.toFixed(1)} out of 5 · ${count} ${count === 1 ? "rating" : "ratings"}`
-          : "No ratings yet."}
-      </p>
-      {user && myRating != null && <p>Saved rating: {myRating} out of 5</p>}
+      <div className="rating-summary">
+        <h3 id="product-rating-title" className="feedback-subtitle">Product ratings</h3>
+        {count > 0 ? (
+          <p className="rating-score">
+            <strong>{average.toFixed(1)}</strong>
+            <StarRow value={average} size={18} />
+            <span>{` out of 5 · ${count} ${count === 1 ? "rating" : "ratings"}`}</span>
+          </p>
+        ) : (
+          <p className="rating-score is-empty">
+            <StarRow value={0} size={18} />
+            <span>No ratings yet.</span>
+          </p>
+        )}
+        {user && myRating != null && (
+          <p className="rating-saved"><Star size={13} aria-hidden="true" />Saved rating: {myRating} out of 5</p>
+        )}
+      </div>
       {canRate && (
         <form className="rating-form" onSubmit={submit}>
           <fieldset disabled={busy}>
             <legend>Your star rating</legend>
-            <div className="rating-options">
+            <div className="rating-options" onMouseLeave={() => setHover(null)}>
               {[1, 2, 3, 4, 5].map((value) => (
-                <label key={value} className="rating-option">
+                <label key={value} className={value <= highlighted ? "rating-option is-active" : "rating-option"}
+                  onMouseEnter={() => setHover(value)}>
                   <input className="sr-only" type="radio" name="product-rating" value={value}
                     checked={selected === value} onChange={() => setDraft(value)}
                     aria-label={value === 1 ? "1 star" : `${value} stars`} />
-                  <span><Star size={18} aria-hidden="true" />{value}</span>
+                  <Star size={28} aria-hidden="true" />
                 </label>
               ))}
             </div>
           </fieldset>
-          <button type="submit" className="outline-button" disabled={busy || selected == null || selected === myRating}>
+          <button type="submit" className="rating-save" disabled={busy || selected == null || selected === myRating}>
             {result.pending ? "Saving rating…" : "Save rating"}
           </button>
         </form>
@@ -74,11 +109,14 @@ function ProductRating({ feedback, user, busy, onSubmit, onSignIn, result }) {
       {user && expired && (
         <button type="button" className="text-action" onClick={onSignIn}>Sign in again</button>
       )}
-      {user && !feedback.canRate && !expired && (
-        <p>{ratingReasons[feedback.eligibility?.reason] ?? "Rating is unavailable for this account."}</p>
+      {user && !feedback.canRate && !expired && showReason && (
+        <p className="feedback-note">
+          <Info size={16} aria-hidden="true" />
+          {ratingReasons[feedback.eligibility?.reason] ?? "Rating is unavailable for this account."}
+        </p>
       )}
-      {result.pending && <p role="status">Saving your rating…</p>}
-      {result.saved && <p role="status">Rating saved.</p>}
+      {result.pending && <p className="rating-status" role="status">Saving your rating…</p>}
+      {result.saved && <p className="rating-status" role="status">Rating saved.</p>}
       {result.error && <p className="checkout-error" role="alert">{result.error}</p>}
     </section>
   );
@@ -184,25 +222,50 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
     }
   }
 
+  const statusNotice = REVIEW_STATUS_MESSAGES[feedback?.myReviewStatus];
+  const showNotice = Boolean(feedback && user && !myReview && !feedback.canReview);
+  // When this notice explains a purchase or delivery requirement, the rating panel doesn't repeat it.
+  const noticeReason = showNotice && !statusNotice ? feedback.reviewReason : null;
+  const reviewNotice = showNotice ? statusNotice ?? ELIGIBILITY_MESSAGES[noticeReason] : null;
+
   return (
-    <section className="shop-panel" aria-labelledby="feedback-title">
+    <section className="shop-panel product-feedback" aria-labelledby="feedback-title">
       <h2 id="feedback-title">Reviews</h2>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {!feedback && !error && <p role="status">Loading reviews…</p>}
       {feedback && <>
         <ProductRating feedback={feedback} user={user} busy={busy} onSubmit={saveRating}
-          onSignIn={onSignIn} result={ratingResult} />
-        {feedback.reviews.length === 0 && <p>No published reviews yet.</p>}
-        {feedback.reviews.map((review) => (
-          <article key={review.id} className="published-review">
-            <strong>{review.author}</strong>
-            <p className="review-text">{review.body}</p>
-          </article>
-        ))}
+          onSignIn={onSignIn} result={ratingResult} showReason={!(noticeReason in ratingReasons)} />
+        <div className="reviews-heading">
+          <h3 className="feedback-subtitle">Customer reviews</h3>
+          {feedback.reviews.length > 0 && <span className="reviews-count">{feedback.reviews.length}</span>}
+        </div>
+        {feedback.reviews.length === 0 && (
+          <p className="reviews-empty"><MessageSquareText size={18} aria-hidden="true" />No published reviews yet.</p>
+        )}
+        {feedback.reviews.length > 0 && (
+          <div className="review-list">
+            {feedback.reviews.map((review) => (
+              <article key={review.id} className="review-card">
+                <span className="review-avatar" aria-hidden="true">{initials(review.author)}</span>
+                <div className="review-body">
+                  <p className="review-meta">
+                    <strong>{review.author}</strong>
+                    <span className="review-verified"><BadgeCheck size={14} aria-hidden="true" />Verified purchase</span>
+                  </p>
+                  <p className="review-text">{review.body}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
         {myReview && (
-          <section className="own-review" aria-labelledby="own-review-title">
-            <h3 id="own-review-title">Your review</h3>
+          <section className={`own-review is-${myReview.status}`} aria-labelledby="own-review-title">
+            <div className="own-review-head">
+              <h3 id="own-review-title">Your review</h3>
+              <span className="review-status">{REVIEW_STATUS_LABELS[myReview.status]}</span>
+            </div>
             <p role="status">{REVIEW_STATUS_MESSAGES[myReview.status]}</p>
             {confirmDelete ? (
               <>
@@ -234,6 +297,7 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
             <label htmlFor="review-body">{editing ? "Edit your review" : "Write a review"}</label>
             {editing && myReview?.status === "approved" && <p>Edited reviews need approval before they appear again.</p>}
             <textarea id="review-body" value={body} maxLength={2000} rows={4} required
+              placeholder="What did you like? How is it working for you?"
               disabled={busy} onChange={(event) => setBody(event.target.value)} />
             <div className="review-actions">
               <button className="primary-button" type="submit" disabled={busy || !canSubmit}>
@@ -254,10 +318,8 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
             <button type="button" className="review-signin-button" aria-label="Sign in to review or rate"
               onClick={onSignIn}>Sign in</button>
           </div>
-        ) : !myReview && !feedback.canReview && (
-          <p role="status">
-            {REVIEW_STATUS_MESSAGES[feedback.myReviewStatus] ?? ELIGIBILITY_MESSAGES[feedback.reviewReason]}
-          </p>
+        ) : reviewNotice && (
+          <p className="feedback-note" role="status"><Info size={16} aria-hidden="true" />{reviewNotice}</p>
         )}
       </>}
     </section>
