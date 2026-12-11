@@ -148,7 +148,7 @@ describe("customer star ratings", () => {
     mockApi({ feedback: { ...initial, canRate: false } });
     await render(null);
     expect(radio(1)).toBeNull();
-    await act(async () => button("Sign in to rate").click());
+    await act(async () => button("Sign in to review or rate").click());
     expect(onSignIn).toHaveBeenCalledOnce();
     expect(ratingCalls()).toHaveLength(0);
   });

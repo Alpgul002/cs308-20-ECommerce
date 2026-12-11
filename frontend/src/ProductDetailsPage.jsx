@@ -31,7 +31,7 @@ import {
               <p className="detail-price">{formatPrice(product.priceCents)}</p>
               <p className="detail-description">{product.description}</p>
   
-              <div className="detail-stock">
+              <div className={soldOut ? "detail-stock sold-out" : "detail-stock"}>
                 {soldOut
                   ? <AlertTriangle size={17} />
                   : <CheckCircle2 size={17} />}

@@ -601,10 +601,6 @@ export default function App() {
             <span>orbit<span className="brand-period">.</span></span>
             <span className="brand-store">STORE</span>
           </a>
-          <nav className="main-nav" aria-label="Main navigation">
-            <a href="#catalog">Shop all</a>
-            <a href="#features">Why Orbit</a>
-          </nav>
           <div className="header-actions">
             <span className="guest-label"><span className="online-dot" /> {user ? "Signed in" : "Guest browsing"}</span>
             <button

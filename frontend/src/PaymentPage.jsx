@@ -5,6 +5,11 @@ import { formatCardNumber, placeMockOrder, validatePayment } from "./payment.js"
 
 import { beginAttempt, finishAttempt } from "./checkoutAttempt.js";
 
+// Chrome ignores autocomplete="off" on fields it guesses are card fields and, on plain HTTP
+// (the local demo), shows an "insecure connection" notice under them. A recognised non-card
+// token stops that guess; Orbit never stores or prefills card details anyway.
+const NOT_A_SAVED_CARD = "one-time-code";
+
 function updateCardNumber(event) {
   const input = event.currentTarget;
   const formatted = formatCardNumber(input.value);
@@ -114,14 +119,14 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
               <legend className="sr-only">Card details</legend>
               <label className="checkout-field">
                 Card number
-                <input name="cardNumber" type="text" inputMode="numeric" required onChange={updateCardNumber}
+                <input name="cardNumber" type="text" inputMode="numeric" autoComplete={NOT_A_SAVED_CARD} required onChange={updateCardNumber}
                   aria-invalid={Boolean(errors.cardNumber)}
                   aria-describedby={errors.cardNumber ? "card-error" : undefined} />
               </label>
               {errors.cardNumber && <p className="checkout-error" id="card-error">{errors.cardNumber}</p>}
               <label className="checkout-field">
                 Cardholder name
-                <input name="cardHolder" maxLength={100} required
+                <input name="cardHolder" maxLength={100} autoComplete={NOT_A_SAVED_CARD} required
                   aria-invalid={Boolean(errors.cardHolder)} aria-describedby={errors.cardHolder ? "holder-error" : undefined} />
               </label>
               {errors.cardHolder && <p className="checkout-error" id="holder-error">{errors.cardHolder}</p>}
@@ -129,12 +134,12 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
               <div className="payment-expiry">
                 <label className="checkout-field">
                   Expiry month
-                  <input name="expiryMonth" inputMode="numeric" placeholder="MM" maxLength={2} required
+                  <input name="expiryMonth" inputMode="numeric" placeholder="MM" maxLength={2} autoComplete={NOT_A_SAVED_CARD} required
                     aria-invalid={Boolean(errors.expiry)} aria-describedby={errors.expiry ? "expiry-error" : undefined} />
                 </label>
                 <label className="checkout-field">
                   Expiry year
-                  <input name="expiryYear" inputMode="numeric" placeholder="YYYY" maxLength={4} required
+                  <input name="expiryYear" inputMode="numeric" placeholder="YYYY" maxLength={4} autoComplete={NOT_A_SAVED_CARD} required
                     aria-invalid={Boolean(errors.expiry)} aria-describedby={errors.expiry ? "expiry-error" : undefined} />
                 </label>
               </div>
@@ -142,7 +147,7 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
 
               <label className="checkout-field">
                 Security code
-                <input name="cvc" type="password" inputMode="numeric" maxLength={4} required
+                <input name="cvc" type="password" inputMode="numeric" maxLength={4} autoComplete={NOT_A_SAVED_CARD} required
                   aria-invalid={Boolean(errors.cvc)} aria-describedby={errors.cvc ? "cvc-error" : undefined} />
               </label>
               {errors.cvc && <p className="checkout-error" id="cvc-error">{errors.cvc}</p>}

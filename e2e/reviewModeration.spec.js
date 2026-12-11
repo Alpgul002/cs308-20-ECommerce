@@ -31,7 +31,7 @@ for (const [width, productId] of [[1280, "p-101"], [390, "p-102"]]) {
 
     await page.goto(detail);
     await expect(reviews.getByText("No published reviews yet.")).toBeVisible();
-    await expect(reviews.getByRole("button", { name: "Sign in to rate" })).toBeVisible();
+    await expect(reviews.getByRole("button", { name: "Sign in to review or rate" })).toBeVisible();
     await noLikes();
 
     let rejectedAuthor;

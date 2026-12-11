@@ -1,4 +1,4 @@
-import { Star } from "lucide-react";
+import { LogIn, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fetchJson, sendJson } from "./api.js";
 
@@ -71,10 +71,8 @@ function ProductRating({ feedback, user, busy, onSubmit, onSignIn, result }) {
           </button>
         </form>
       )}
-      {(!user || expired) && (
-        <button type="button" className="text-action" onClick={onSignIn}>
-          {expired ? "Sign in again" : "Sign in to rate"}
-        </button>
+      {user && expired && (
+        <button type="button" className="text-action" onClick={onSignIn}>Sign in again</button>
       )}
       {user && !feedback.canRate && !expired && (
         <p>{ratingReasons[feedback.eligibility?.reason] ?? "Rating is unavailable for this account."}</p>
@@ -249,7 +247,14 @@ export default function ProductFeedback({ productId, user, onSignIn }) {
             </div>
           </form>
         )}
-        {!myReview && !feedback.canReview && (
+        {!user ? (
+          <div className="review-signin">
+            <LogIn size={18} aria-hidden="true" />
+            <p>{ELIGIBILITY_MESSAGES.sign_in_required}</p>
+            <button type="button" className="review-signin-button" aria-label="Sign in to review or rate"
+              onClick={onSignIn}>Sign in</button>
+          </div>
+        ) : !myReview && !feedback.canReview && (
           <p role="status">
             {REVIEW_STATUS_MESSAGES[feedback.myReviewStatus] ?? ELIGIBILITY_MESSAGES[feedback.reviewReason]}
           </p>

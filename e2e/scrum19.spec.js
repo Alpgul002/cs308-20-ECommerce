@@ -34,7 +34,7 @@ test("SCRUM-19 login from feedback preserves detail URL and displays cart merge 
   try {
     db.prepare("UPDATE products SET stock = 4 WHERE id = 'p-101'").run();
     await page.goto("/?category=audio&product=p-101");
-    await page.getByRole("button", { name: "Sign in to rate" }).click();
+    await page.getByRole("button", { name: "Sign in to review or rate" }).click();
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
