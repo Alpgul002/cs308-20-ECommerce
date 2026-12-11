@@ -7,8 +7,11 @@ backend/data/
 *.sqlite-shm
 .env
 **/.env
+.env.demo
 .DS_Store
 coverage/
 playwright-report/
 test-results/
+playwright-demo-report/
+test-results-demo/
 *.log

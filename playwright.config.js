@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 process.env.E2E_DB_FILE ||= join(tmpdir(), `orbit-e2e-${randomUUID()}.sqlite`);
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "**/progress-demo.spec.js",
   workers: 1,
   fullyParallel: false,
   timeout: 30000,

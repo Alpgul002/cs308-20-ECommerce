@@ -29,7 +29,11 @@ jobs:
         run: npm test
       - name: Build React production bundle
         run: npm run build
-      - name: Install browser for SCRUM-12 integration tests
+      - name: Install browser for full-store integration tests
         run: npx playwright install --with-deps chromium
-      - name: Test SCRUM-12 in the browser
+      - name: Test existing browser flows
         run: npm run test:e2e
+      - name: Rehearse the professor's complete progress demo through the UI
+        run: npm run test:demo
+      - name: Verify isolated demo startup and configured SMTP transport
+        run: npm run test:rehearsal
