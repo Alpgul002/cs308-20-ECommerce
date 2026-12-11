@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import Database from "better-sqlite3";
 import request from "supertest";
-import { addAddress, deleteAddress, getAddress, listAddresses, updateAddress } from "../src/addresses.js";
+import { addAddress, createAddressTable, deleteAddress, getAddress, listAddresses, updateAddress } from "../src/addresses.js";
 import { registerCustomer, validateRegistration } from "../src/auth.js";
 import { placeOrder } from "../src/checkout.js";
 import { createDatabase } from "../src/db.js";
@@ -23,7 +23,7 @@ async function register(db, email, address = delivery) {
 test("an existing customer address survives the upgrade as a saved address", (t) => {
   const db = new Database(":memory:");
   t.after(() => db.close());
-  runMigrations(db, migrations.filter(({ version }) => version < 11));
+  runMigrations(db, migrations.filter(({ version }) => version < 10));
   const { lastInsertRowid } = db.prepare(`
     INSERT INTO users (name, email, tax_id, home_address, password_hash)
     VALUES ('Legacy Buyer', 'legacy@example.test', '1234567890', 'Old address in Tuzla', 'hash')
@@ -35,6 +35,59 @@ test("an existing customer address survives the upgrade as a saved address", (t)
   assert.equal(addresses[0].title, "Home");
   assert.equal(addresses[0].deliveryAddress, "Old address in Tuzla");
 });
+
+for (const [history, version] of [["demo invoice", 10], ["address book", 10], ["address book and reviews", 11]]) {
+  test(`migration 12 preserves data from the ${history} schema at v${version}`, (t) => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    t.after(() => db.close());
+    const earlier = migrations.filter((migration) => migration.version < 10);
+    const invoiceBranch = history === "demo invoice";
+    runMigrations(db, earlier);
+    const userId = db.prepare(`
+      INSERT INTO users (name, email, tax_id, home_address, password_hash)
+      VALUES ('Legacy Buyer', 'legacy@example.test', '1234567890', 'Old address in Tuzla', 'hash')
+    `).run().lastInsertRowid;
+    const orderId = db.prepare(`
+      INSERT INTO orders (user_id, status, total_cents, customer_name, delivery_address)
+      VALUES (?, 'delivered', 12999, 'Legacy Buyer', 'Old address in Tuzla')
+    `).run(userId).lastInsertRowid;
+    const reviewId = db.prepare(`
+      INSERT INTO reviews (product_id, user_id, body) VALUES ('p-101', ?, 'Legacy comment')
+    `).run(userId).lastInsertRowid;
+    const addressBranch = [
+      ...earlier,
+      { version: 10, name: "saved-addresses", up: createAddressTable },
+      ...migrations.filter((migration) => migration.version === 11 && version === 11)
+    ];
+    runMigrations(db, invoiceBranch ? migrations.filter((migration) => migration.version <= 10) : addressBranch);
+    const saved = invoiceBranch ? null : addAddress(db, userId, delivery);
+    const oldRevision = version === 11
+      ? db.prepare("SELECT revision FROM reviews WHERE id = ?").get(reviewId).revision
+      : null;
+    if (invoiceBranch) {
+      db.prepare("UPDATE orders SET invoice_type = 'corporate', billing_address = 'Legacy invoice address' WHERE id = ?")
+        .run(orderId);
+    }
+
+    runMigrations(db);
+    runMigrations(db);
+    assert.equal(db.pragma("user_version", { simple: true }), 12);
+    const addresses = listAddresses(db, userId);
+    assert.equal(addresses.length, saved ? 2 : 1);
+    assert.equal(addresses.find((address) => address.title === "Home").deliveryAddress, "Old address in Tuzla");
+    if (saved) assert.deepEqual(getAddress(db, userId, saved.id), saved);
+    assert.deepEqual(db.prepare("SELECT invoice_type, billing_address, delivery_address FROM orders WHERE id = ?").get(orderId), {
+      invoice_type: invoiceBranch ? "corporate" : "individual",
+      billing_address: invoiceBranch ? "Legacy invoice address" : null,
+      delivery_address: "Old address in Tuzla"
+    });
+    const review = db.prepare("SELECT body, revision FROM reviews WHERE id = ?").get(reviewId);
+    assert.equal(review.body, "Legacy comment");
+    if (oldRevision) assert.equal(review.revision, oldRevision);
+    else assert.match(review.revision, /^[a-f0-9]{32}$/);
+  });
+}
 
 test("registration saves the first address and subsequent changes are scoped to its owner", async (t) => {
   const db = createDatabase(":memory:");
@@ -82,7 +135,9 @@ test("checkout requires the selected address to be current and snapshots it befo
   deleteAddress(db, user.id, saved.id);
   assert.equal(placeOrder(db, attempt).replayed, true);
   assert.equal(charges, 1);
-  assert.equal(db.prepare("SELECT delivery_address FROM orders WHERE id = ?").get(result.orderId).delivery_address, saved.deliveryAddress);
+  assert.deepEqual(db.prepare("SELECT delivery_address, billing_address FROM orders WHERE id = ?").get(result.orderId), {
+    delivery_address: saved.deliveryAddress, billing_address: saved.deliveryAddress
+  });
 });
 
 test("an invoice without its own billing address is billed to the saved delivery address", async (t) => {

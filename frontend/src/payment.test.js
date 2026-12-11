@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { placeMockOrder, TEST_CARDS, validateTestPayment } from "./payment.js";
+import { TEST_CARDS, validateCard } from "../../backend/src/bank.js";
+import { formatCardNumber, placeMockOrder, validatePayment } from "./payment.js";
 
 const now = new Date("2030-05-20T00:00:00Z");
 const payment = {
@@ -15,28 +16,58 @@ const order = { id: 17, status: "processing", items: [], totalCents: 12999, curr
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("test payment validation", () => {
-  it.each(Object.keys(TEST_CARDS))("accepts documented fixture %s through its expiry month", (cardNumber) => {
-    expect(validateTestPayment({ ...payment, cardNumber }, now)).toEqual({});
+describe("payment validation", () => {
+  it.each([
+    ...Object.values(TEST_CARDS),
+    "424242424242",
+    "4222222222222",
+    "378282246310005",
+    "4242424242424242428",
+    "4242 4242 4242 4242",
+    "4242-4242-4242-4242"
+  ])("accepts a bank-valid card number %s through its expiry month", (cardNumber) => {
+    const card = { ...payment, cardNumber };
+    expect(() => validateCard(card, now)).not.toThrow();
+    expect(validatePayment(card, now)).toEqual({});
   });
 
-  it.each(["4242 4242 4242 4242", "4242-4242-4242-4242"])("accepts the typed test number %s", (cardNumber) => {
-    expect(validateTestPayment({ ...payment, cardNumber }, now)).toEqual({});
+  it.each(["", "42424242420", "42424242424242424242", "4242424242424241", "4242x24242424242"])(
+    "rejects invalid card number %s",
+    (cardNumber) => expect(validatePayment({ ...payment, cardNumber }, now))
+      .toEqual({ cardNumber: "Enter a valid card number." })
+  );
+
+  it.each(["009", "0084"])("accepts security code %s", (cvc) => {
+    expect(validatePayment({ ...payment, cvc }, now)).toEqual({});
   });
 
-  it("requires test card details and rejects an expired date", () => {
-    expect(validateTestPayment({
-      ...payment, cardNumber: "4111111111111111", cardHolder: "", expiryMonth: 4, cvc: "999"
+  it.each(["", "12", "12a", "12345"])("rejects invalid security code %s", (cvc) => {
+    expect(validatePayment({ ...payment, cvc }, now)).toHaveProperty("cvc");
+  });
+
+  it("requires a cardholder name and rejects an expired date", () => {
+    expect(validatePayment({
+      ...payment, cardHolder: " A ", expiryMonth: 4
     }, now)).toEqual({
-      cardNumber: expect.any(String),
       cardHolder: expect.any(String),
-      expiry: "The test card has expired.",
-      cvc: expect.any(String)
+      expiry: "This card has expired."
     });
   });
 
   it("rejects missing expiry values", () => {
-    expect(validateTestPayment({ ...payment, expiryMonth: 0, expiryYear: 0 }, now)).toHaveProperty("expiry");
+    expect(validatePayment({ ...payment, expiryMonth: 0, expiryYear: 0 }, now)).toHaveProperty("expiry");
+  });
+});
+
+describe("card number display", () => {
+  it.each([
+    ["", ""],
+    ["4242-4242 4242-4242", "4242 4242 4242 4242"],
+    ["4242424242424242428", "4242 4242 4242 4242 428"],
+    ["42424242424242424242", "4242 4242 4242 4242 4242"],
+    ["4242x", "4242x"]
+  ])("formats %s without dropping meaningful input", (value, formatted) => {
+    expect(formatCardNumber(value)).toBe(formatted);
   });
 });
 

@@ -22,10 +22,11 @@ test("checkout reuses the signup address and saves a new address for later visit
 
   await expect(page.getByRole("radio", { name: "Deliver to Office" })).toBeChecked();
   await page.getByRole("button", { name: "Continue to payment" }).click();
-  await expect(page.getByRole("heading", { name: "Mock payment" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Payment", exact: true })).toBeVisible();
   await expect(page.getByText("Örnek Sokak No. 42", { exact: false })).toBeVisible();
   await submitPayment(page);
   await expect(page.getByRole("heading", { name: "Order confirmed" })).toBeVisible();
+  await expect(page.getByText(/^ORDER #\d+$/)).toBeVisible();
   await expect(page.getByText("Örnek Sokak No. 42", { exact: false })).toBeVisible();
 
   await page.goto("/");

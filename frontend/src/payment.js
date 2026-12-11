@@ -1,25 +1,43 @@
 import { fetchJson } from "./api.js";
 import { invoicePayload } from "./invoiceDetails.js";
 
-export const TEST_CARDS = {
-  "4242424242424242": "Approved",
-  "4000000000000002": "Card declined",
-  "4000000000009995": "Insufficient funds"
-};
+function cardDigits(value) {
+  return typeof value === "string" ? value.replace(/[\s-]/g, "") : "";
+}
 
-export function validateTestPayment(payment, now = new Date()) {
+export function formatCardNumber(value) {
+  const digits = cardDigits(value);
+  if (/[^0-9]/.test(digits)) return value;
+  return digits.match(/.{1,4}/g)?.join(" ") ?? "";
+}
+
+function passesLuhn(digits) {
+  let sum = 0;
+  for (let index = digits.length - 1; index >= 0; index -= 1) {
+    let digit = Number(digits[index]);
+    if ((digits.length - 1 - index) % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
+
+export function validatePayment(payment, now = new Date()) {
   const { cardNumber, cardHolder, expiryMonth, expiryYear, cvc } = payment;
   const errors = {};
-  const number = typeof cardNumber === "string" ? cardNumber.replace(/[\s-]/g, "") : "";
-  if (!Object.hasOwn(TEST_CARDS, number)) errors.cardNumber = "Enter one of the listed test card numbers.";
-  if (cardHolder.length < 2 || cardHolder.length > 100) errors.cardHolder = "Enter a test name of 2 to 100 characters.";
+  const number = cardDigits(cardNumber);
+  const holder = typeof cardHolder === "string" ? cardHolder.trim() : "";
+  if (!/^[0-9]{12,19}$/.test(number) || !passesLuhn(number)) errors.cardNumber = "Enter a valid card number.";
+  if (holder.length < 2 || holder.length > 100) errors.cardHolder = "Enter the name on the card.";
   if (!Number.isInteger(expiryMonth) || expiryMonth < 1 || expiryMonth > 12 ||
       !Number.isInteger(expiryYear) || expiryYear < 2000 || expiryYear > 2100) {
     errors.expiry = "Enter a month from 1 to 12 and a four-digit year.";
   } else if (expiryYear * 12 + expiryMonth < now.getUTCFullYear() * 12 + now.getUTCMonth() + 1) {
-    errors.expiry = "The test card has expired.";
+    errors.expiry = "This card has expired.";
   }
-  if (cvc !== "123") errors.cvc = "Enter the test security code 123.";
+  if (typeof cvc !== "string" || !/^[0-9]{3,4}$/.test(cvc)) errors.cvc = "Enter the 3 or 4 digit security code.";
   return errors;
 }
 

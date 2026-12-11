@@ -87,12 +87,13 @@ beforeEach(async () => {
 });
 afterEach(() => db.close());
 
-async function pay(invoice, expect = 201) {
+async function pay(invoice, expect = 201, delivery = {}) {
   await ayse.put("/api/cart/items/p-101").send({ quantity: 1 }).expect(200);
   const response = await ayse.post("/api/checkout")
     .set("Idempotency-Key", `invoice-test-${++keyCounter}`)
     .send({
       invoice,
+      ...delivery,
       payment: { cardNumber: TEST_CARDS.approved, cardHolder: "Card Holder", expiryMonth: 12, expiryYear: 2030, cvc: "123" }
     })
     .expect(expect);
@@ -126,6 +127,19 @@ test("checkout without invoice details still produces an individual invoice", as
   assert.deepEqual(invoice.buyer, {
     type: "individual", name: "Ayse Yilmaz", taxId: null, taxOffice: null, address: order.deliveryAddress
   });
+});
+
+test("checkout uses a saved address ID and preserves a separate billing address when provided", async () => {
+  const { body: { addresses: [saved] } } = await ayse.get("/api/addresses").expect(200);
+  const delivery = { deliveryAddressId: saved.id };
+  const { order: defaultOrder } = await pay(corporate, 201, delivery);
+  const { body: { invoice: defaultInvoice } } = await ayse.get(`/api/orders/${defaultOrder.id}/invoice`).expect(200);
+  assert.equal(defaultInvoice.buyer.address, saved.deliveryAddress);
+  const billingAddress = "Billing office, Kadikoy, Istanbul";
+  const { order: separateOrder } = await pay({ ...corporate, billingAddress }, 201, delivery);
+  const { body: { invoice: separateInvoice } } = await ayse.get(`/api/orders/${separateOrder.id}/invoice`).expect(200);
+  assert.equal(separateOrder.deliveryAddress, saved.deliveryAddress);
+  assert.equal(separateInvoice.buyer.address, billingAddress);
 });
 
 // ---- Orders placed before migration 10 ---------------------------------------------------

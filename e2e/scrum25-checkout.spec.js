@@ -88,12 +88,15 @@ test("E04 decline leaves inventory and cart intact, corrected payment gets a new
   const before = await stock();
   await page.goto("/");
   await openPayment(page, "Pulse Smartwatch");
+  await expect(page.getByText("View test card numbers")).toHaveCount(0);
+  await page.getByLabel("Card number").fill("378282246310005");
+  await expect(page.getByLabel("Card number")).toHaveValue("3782 8224 6310 005");
   await submitPayment(page, TEST_CARDS.declined);
   await expect(page.getByRole("alert")).toContainText("Payment declined");
   expect((await (await api.get("/api/orders")).json()).orders).toEqual([]);
   expect((await (await api.get("/api/cart")).json()).items).toEqual([{ productId: "p-107", quantity: 1 }]);
   expect(await stock()).toBe(before);
-  await submitPayment(page);
+  await submitPayment(page, "378282246310005", "0084");
   await expect(page.getByRole("heading", { name: "Order confirmed" })).toBeVisible();
   expect(new Set(keys).size).toBe(2);
   expect(await stock()).toBe(before - 1);
@@ -140,7 +143,7 @@ for (const change of ["stock", "price"]) {
         body: await page.getByRole("alert").screenshot(), contentType: "image/png"
       });
       expect((await (await api.get("/api/orders")).json()).orders).toHaveLength(0);
-      await expect(page.getByRole("button", { name: "Place test order" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Place order" })).toBeDisabled();
       await page.getByRole("button", { name: "Back to delivery" }).click();
       await expect(page.locator(".checkout-total strong")).toHaveText(change === "stock" ? "$1,099.00" : "$1,100.00");
       if (change === "stock") await expect(page.getByRole("button", { name: "Continue to payment" })).toBeDisabled();

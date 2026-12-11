@@ -1,6 +1,6 @@
 import { HttpError } from "./errors.js";
 import { getAddress } from "./addresses.js";
-import { VAT_RATE_PERCENT } from "./invoiceDetails.js";
+import { VAT_RATE_PERCENT, invoiceDetailsFrom } from "./invoiceDetails.js";
 import { queueInvoiceEmail } from "./invoiceEmailJobs.js";
 
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
@@ -52,11 +52,8 @@ export function placeOrder(db, {
       }
       addressSnapshot = address.deliveryAddress;
     }
-    // Without explicit details the invoice goes to the buyer, and without a separate
-    // billing address it goes to the delivery address chosen above (typed or saved).
-    const billing = invoice ?? { type: "individual", name: customerName, taxId: null, taxOffice: null, address: null };
-    const billingAddress = billing.address ?? addressSnapshot;
 
+    const billing = invoiceDetailsFrom(invoice, { accountName: customerName, deliveryAddress: addressSnapshot });
     const lines = readCartLines(db, userId);
     if (!lines.length) throw new HttpError(400, "Your bag is empty.");
 
@@ -104,7 +101,7 @@ export function placeOrder(db, {
         invoice_type, billing_name, billing_tax_id, billing_tax_office, billing_address, vat_rate_percent)
       VALUES (?, 'processing', ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(userId, totalCents, customerName, addressSnapshot,
-      billing.type, billing.name, billing.taxId, billing.taxOffice, billingAddress, VAT_RATE_PERCENT).lastInsertRowid);
+      billing.type, billing.name, billing.taxId, billing.taxOffice, billing.address, VAT_RATE_PERCENT).lastInsertRowid);
     const addItem = db.prepare(`
       INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, quantity) VALUES (?, ?, ?, ?, ?)
     `);

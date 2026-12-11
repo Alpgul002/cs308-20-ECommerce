@@ -9,8 +9,8 @@ import { sendJson } from "./api.js";
 import InvoiceDetailsFields from "./InvoiceDetailsFields.jsx";
 import ProductArt from "./ProductArt.jsx";
 import { formatPrice } from "./cart.js";
-import { EMPTY_INVOICE, validateInvoiceDraft } from "./invoiceDetails.js";
 import SavedAddresses, { useSavedAddresses } from "./SavedAddresses.jsx";
+import { EMPTY_INVOICE, validateInvoiceDraft } from "./invoiceDetails.js";
 
 export default function CheckoutPage({
   user,
