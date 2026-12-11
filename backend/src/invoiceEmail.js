@@ -4,7 +4,12 @@ import { claimInvoiceEmail, finishInvoiceEmail } from "./invoiceEmailJobs.js";
 import { renderInvoicePdf } from "./invoicePdf.js";
 import { getOrder } from "./orders.js";
 
-export function createSmtpInvoiceSender(env = process.env) {
+/**
+ * The nodemailer options for the SMTP settings in env, or null when SMTP_HOST is blank
+ * (invoices then stay queued). The server and `npm run check:smtp` share this, so the
+ * check signs in exactly the way the invoice sender does.
+ */
+export function smtpTransportOptions(env = process.env) {
   if (!env.SMTP_HOST?.trim()) return null;
   const port = Number(env.SMTP_PORT || 587);
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !env.SMTP_FROM?.trim() ||
@@ -12,7 +17,7 @@ export function createSmtpInvoiceSender(env = process.env) {
     throw new Error("Configure SMTP_PORT, SMTP_FROM and both SMTP authentication fields if needed.");
   }
   const secure = env.SMTP_SECURE === undefined ? port === 465 : env.SMTP_SECURE === "true";
-  const transport = nodemailer.createTransport({
+  return {
     host: env.SMTP_HOST.trim(),
     port,
     secure,
@@ -23,7 +28,13 @@ export function createSmtpInvoiceSender(env = process.env) {
     socketTimeout: 30_000,
     disableFileAccess: true,
     disableUrlAccess: true
-  });
+  };
+}
+
+export function createSmtpInvoiceSender(env = process.env) {
+  const options = smtpTransportOptions(env);
+  if (!options) return null;
+  const transport = nodemailer.createTransport(options);
   return ({ recipient, number, orderId, pdf }) => transport.sendMail({
     from: env.SMTP_FROM,
     to: { address: recipient, name: "" },
