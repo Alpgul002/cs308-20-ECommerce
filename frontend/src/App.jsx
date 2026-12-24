@@ -23,6 +23,44 @@ import {
   setItemQuantity, subtotalCents
 } from "./cart.js";
 
+// Only entries with a screen can be opened, including after reauthentication.
+const workspaces = new Map([
+  ["product_manager", {
+    title: "Product manager",
+    entries: [
+      { id: "deliveries", label: "Manage deliveries", Screen: DeliveryManagementPage },
+      { id: "comments", label: "Moderate comments", Screen: CommentModerationPage },
+      { id: "inventory", label: "Inventory" }
+    ]
+  }],
+  ["sales_manager", { title: "Sales manager", entries: [{ id: "sales", label: "Sales dashboard" }] }],
+  ["support_agent", { title: "Support agent", entries: [{ id: "support", label: "Support dashboard" }] }]
+]);
+
+function workspaceScreen(role, page) {
+  return workspaces.get(role)?.entries.find(({ id }) => id === page)?.Screen;
+}
+
+function RoleNavigation({ role, onOpen, onOrders }) {
+  const workspace = workspaces.get(role);
+  if (!workspace && role !== "customer") return null;
+  return (
+    <nav className="page-container role-nav" aria-label={workspace?.title ?? "Customer"}>
+      {workspace ? (
+        <>
+          <strong>{workspace.title}</strong>
+          {workspace.entries.map(({ id, label, Screen }) => Screen
+            ? <button key={id} type="button" className="login-trigger" onClick={() => onOpen(id)}>{label}</button>
+            : <span key={id} className="role-planned">{label} · Coming soon</span>
+          )}
+        </>
+      ) : (
+        <button type="button" className="login-trigger" onClick={onOrders}>My orders</button>
+      )}
+    </nav>
+  );
+}
+
 function legacyCart() {
   try {
     return normalizeCart(JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]"));
@@ -276,10 +314,38 @@ export default function App() {
   // Catalog retry must not replay the startup snapshot over a later login/cart.
   }, []);
 
+  // Another tab can sign out or change accounts while a staff screen is open.
+  useEffect(() => {
+    if (!user || authScreen) return;
+    let active = true;
+    async function checkSession() {
+      try {
+        const { user: current } = await fetchJson("/api/auth/me");
+        if (!active || (current.id === user.id && current.role === user.role)) return;
+        setManagerPage(null);
+        setProfileOpen(false);
+        setCheckoutOpen(false);
+        setPaymentOpen(false);
+        setCheckoutDraft(null);
+        setConfirmedOrder(null);
+        setCartAdjustments([]);
+        setUser(current);
+        refreshCart();
+      } catch (error) {
+        if (active && error.status === 401) recoverSession();
+      }
+    }
+    window.addEventListener("focus", checkSession);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", checkSession);
+    };
+  }, [user, authScreen, checkoutOpen, paymentOpen]);
+
   // A refresh or an expired session may hide a reply after the bank already approved.
   // Recover only this customer's attempt. A missing result still reuses the original key.
   useEffect(() => {
-    const userId = user?.id;
+    const userId = user?.role === "customer" ? user.id : null;
     const key = userId && pendingAttempt(userId);
     if (!key) return;
     const controller = new AbortController();
@@ -305,7 +371,7 @@ export default function App() {
         }
       });
     return () => controller.abort();
-  }, [user?.id]);
+  }, [user?.id, user?.role]);
 
   useEffect(() => {
     if (!toast) return;
@@ -384,6 +450,7 @@ export default function App() {
   async function handleLogout() {
     await fetchJson("/api/auth/logout", { method: "POST", credentials: "include" });
     setUser(null);
+    setManagerPage(null);
     setCartAdjustments([]);
     setCheckoutDraft(null);
     await refreshCart();
@@ -421,6 +488,10 @@ export default function App() {
   }
 
   function recoverSession() {
+    resumeCheckout.current = checkoutOpen || paymentOpen;
+    setCheckoutOpen(false);
+    setPaymentOpen(false);
+    setConfirmedOrder(null);
     setUser(null);
     setCartAdjustments([]);
     setCheckoutDraft(null);
@@ -431,7 +502,7 @@ export default function App() {
   async function finishAuthentication({ user: signedInUser, cartAdjustments = [] }, registration = false) {
     setCartAdjustments(cartAdjustments);
     setUser(signedInUser);
-    if (managerPage && signedInUser.role !== "product_manager") setManagerPage(null);
+    if (!workspaceScreen(signedInUser.role, managerPage)) setManagerPage(null);
     if (registration) {
       setProfileOpen(false);
       setDetails(null);
@@ -484,7 +555,7 @@ export default function App() {
       />
     );
   }
-  if (confirmedOrder) {
+  if (confirmedOrder && user?.role === "customer") {
     return (
       <OrderConfirmationPage key={confirmedOrder.id} order={confirmedOrder}
         onDone={() => setConfirmedOrder(null)}
@@ -500,7 +571,7 @@ export default function App() {
       />
     );
   }
-  if (paymentOpen && checkoutDraft && user) {
+  if (paymentOpen && checkoutDraft && user?.role === "customer") {
     return (
       <PaymentPage
         userId={user.id}
@@ -532,7 +603,7 @@ export default function App() {
       />
     );
   }
-  if (checkoutOpen && user) {
+  if (checkoutOpen && user?.role === "customer") {
     return (
       <CheckoutPage
         user={user}
@@ -556,11 +627,9 @@ export default function App() {
       />
     );
   }
-  if (managerPage && user?.role === "product_manager") {
-    if (managerPage === "comments") {
-      return <CommentModerationPage key={user.id} onBack={() => setManagerPage(null)} onSignIn={recoverSession} />;
-    }
-    return <DeliveryManagementPage key={user.id} onBack={() => setManagerPage(null)} onSignIn={recoverSession} />;
+  const WorkspaceScreen = workspaceScreen(user?.role, managerPage);
+  if (WorkspaceScreen) {
+    return <WorkspaceScreen key={user.id} onBack={() => setManagerPage(null)} onSignIn={recoverSession} />;
   }
   if (profileOpen && user) {
     return (
@@ -610,22 +679,13 @@ export default function App() {
             >
               {user ? <><UserRound size={15} /> My profile</> : "Sign in"}
             </button>
-            {user?.role === "product_manager" && (
-              <>
-                <button type="button" className="login-trigger delivery-trigger" onClick={() => setManagerPage("deliveries")}>
-                  Manage deliveries
-                </button>
-                <button type="button" className="login-trigger delivery-trigger" onClick={() => setManagerPage("comments")}>
-                  Moderate comments
-                </button>
-              </>
-            )}
             <button className="cart-trigger" onClick={() => setCartOpen(true)} aria-label={`Open bag with ${countItems(cart)} items`}>
               <ShoppingBag size={20} /> <span>Bag</span>
               <span className="cart-count">{countItems(cart)}</span>
             </button>
           </div>
         </div>
+        <RoleNavigation role={user?.role} onOpen={setManagerPage} onOrders={() => setProfileOpen("orders")} />
       </header>
 
       <main id="top">
