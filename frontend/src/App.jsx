@@ -12,6 +12,7 @@ import LoginPage from "./LoginPage.jsx";
 import RegistrationPage from "./RegistrationPage.jsx";
 import CommentModerationPage from "./CommentModerationPage.jsx";
 import DeliveryManagementPage from "./DeliveryManagementPage.jsx";
+import InventoryPage from "./InventoryPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
 import OrderConfirmationPage, { confirmationDetails } from "./OrderConfirmationPage.jsx";
@@ -30,7 +31,7 @@ const workspaces = new Map([
     entries: [
       { id: "deliveries", label: "Manage deliveries", Screen: DeliveryManagementPage },
       { id: "comments", label: "Moderate comments", Screen: CommentModerationPage },
-      { id: "inventory", label: "Inventory" }
+      { id: "inventory", label: "Inventory", Screen: InventoryPage }
     ]
   }],
   ["sales_manager", { title: "Sales manager", entries: [{ id: "sales", label: "Sales dashboard" }] }],

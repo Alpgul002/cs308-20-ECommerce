@@ -1,0 +1,57 @@
+.inventory-page { padding-block: 28px 64px; }
+.inventory-page h1 { font-size: clamp(32px, 4vw, 44px); letter-spacing: -.045em; margin-bottom: 24px; }
+.inventory-filters, .inventory-table, .inventory-error {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 6px 22px #251d4005;
+}
+.inventory-filters {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  align-items: end;
+  gap: 16px;
+  padding: 20px;
+}
+.inventory-filters label { min-width: 0; font-size: 13px; font-weight: 700; }
+.inventory-filters :is(input, select) {
+  display: block;
+  margin-top: 8px;
+  width: 100%;
+  height: 44px;
+  padding-inline: 12px;
+  background: #faf9fd;
+  color: var(--ink);
+  border: 1px solid #dcd8ea;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.inventory-filters button { min-height: 44px; }
+.inventory-filters button:disabled { color: #737183; }
+.inventory-error { padding: 24px; }
+.inventory-error button { display: inline-flex; align-items: center; gap: 8px; }
+.inventory-count { margin: 24px 0 12px; color: #615d75; font-size: 14px; }
+.inventory-table { width: 100%; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.inventory-table :is(th, td) { padding: 16px; text-align: left; overflow-wrap: anywhere; }
+.inventory-table thead { color: #635d79; font-size: 12px; }
+.inventory-table tbody :is(th, td) { border-top: 1px solid var(--border); }
+.inventory-product { display: flex; gap: 14px; align-items: center; }
+.inventory-product .product-art { width: 52px; height: 52px; }
+.inventory-product small { display: block; color: #635d79; margin-top: 5px; font-weight: 500; }
+.inventory-available, .inventory-out { display: inline-block; border-radius: 20px; padding: 6px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.inventory-available { background: #e3f7ef; color: #126344; }
+.inventory-out { background: #fff0ed; color: #992d30; }
+
+@media (max-width: 800px) {
+  .inventory-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; }
+  .inventory-filters label:first-child, .inventory-filters button { grid-column: 1 / -1; }
+  .inventory-filters :is(input, select) { padding-inline: 6px; }
+  .inventory-table, .inventory-table tbody, .inventory-table th { display: block; }
+  .inventory-table { background: none; border: none; }
+  .inventory-table thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .inventory-table tbody tr { display: block; padding: 16px; background: white; border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; }
+  .inventory-table tbody th { border: none; padding: 0 0 12px; }
+  .inventory-table tbody td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; text-align: right; }
+  .inventory-table td::before { content: attr(data-label); color: #635d79; font-size: 13px; }
+}
