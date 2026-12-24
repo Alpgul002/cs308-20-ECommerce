@@ -39,7 +39,7 @@ for (const [width, productId] of [[1280, "p-101"], [390, "p-102"]]) {
       const buyer = await register(page.request);
       if (index === 1) rejectedAuthor = buyer;
       await page.reload();
-      await expect(reviews.getByText("You can rate this product after a paid purchase is delivered.")).toBeVisible();
+      await expect(reviews.getByText("Reviews and ratings are available after a paid purchase is delivered.", { exact: true })).toBeVisible();
       await expect(reviews.getByRole("radio")).toHaveCount(0);
       await expect(reviews.getByLabel("Write a review")).toHaveCount(0);
       await noLikes();

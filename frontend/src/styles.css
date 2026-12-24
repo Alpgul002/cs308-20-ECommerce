@@ -1250,22 +1250,29 @@ label.saved-address-choice { cursor: pointer; }
 .delivery-actions p { margin: 10px 0 0; }
 
 .delivery-page :is(button, h1, h2):focus-visible,
-.delivery-trigger:focus-visible {
+.role-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 12px;
+  color: #4f426a;
+  font-size: 13px;
+}
+.role-nav strong { margin-right: auto; }
+.role-planned { font-size: 12px; color: #686078; }
+.role-nav button:focus-visible {
   outline: 2px solid var(--purple);
   outline-offset: 3px;
 }
 
 @media (max-width: 540px) {
-  .nav-content:has(.delivery-trigger) {
-    height: auto;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-    padding-block: 10px;
-  }
-  .nav-content:has(.delivery-trigger) .header-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
+  .role-nav { gap: 8px; }
+  .role-nav .login-trigger { flex: 1; white-space: nowrap; padding-inline: 8px; }
+  .role-nav .role-planned { order: -1; }
+  .role-nav strong { order: -2; }
+  .header-actions { gap: 8px; }
   .delivery-actions .primary-button { width: 100%; }
 }
 
