@@ -2,11 +2,20 @@ import "dotenv/config";
 import { createDatabase } from "./db.js";
 import { createApp } from "./app.js";
 import { purgeExpiredSessions } from "./auth.js";
+import { purgeExpiredGuestCarts } from "./guestCarts.js";
 import { createSmtpInvoiceSender, startInvoiceEmailWorker } from "./invoiceEmail.js";
 import { seedDemoUsers } from "./seed.js";
 
 const db = createDatabase();
 purgeExpiredSessions(db);
+const cartCleanup = setInterval(() => {
+  try {
+    purgeExpiredGuestCarts(db);
+  } catch (error) {
+    console.error("Could not clean up expired guest carts", error);
+  }
+}, 60 * 60 * 1000);
+cartCleanup.unref();
 if (process.env.DEMO_USERS_PASSWORD) {
   const created = await seedDemoUsers(db, process.env.DEMO_USERS_PASSWORD);
   if (created) console.log(`Created ${created} demo users (see docs/SCRUM-13_TEAM_NOTES.md).`);
@@ -29,6 +38,7 @@ const server = createApp(db).listen(port, (error) => {
 });
 
 function shutdown() {
+  clearInterval(cartCleanup);
   server.close(async () => {
     await stopInvoiceEmails?.();
     db.close();
