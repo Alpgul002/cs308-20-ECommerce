@@ -83,6 +83,30 @@ test("order items keep the name and price of the moment of purchase", () => {
   assert.deepEqual({ ...item }, { product_name: "Studio Headphones", unit_price_cents: 12999 });
 });
 
+test("each sale keeps its own cost and margin after the product cost changes", () => {
+  const userId = addCustomer();
+  const setCost = db.prepare("UPDATE products SET cost_cents = ? WHERE id = 'p-101'");
+  setCost.run(3200);
+  fillCart(userId, [["p-101", 2]]);
+  checkout(userId, bank().charge);
+  setCost.run(0);
+  fillCart(userId, [["p-101", 1]]);
+  checkout(userId, bank().charge, { idempotencyKey: "next-purchase" });
+  setCost.run(9999);
+  assert.deepEqual(db.prepare(`
+    SELECT unit_cost_cents AS cost, (unit_price_cents - unit_cost_cents) * quantity AS margin
+    FROM order_items ORDER BY order_id
+  `).all(), [{ cost: 3200, margin: 19598 }, { cost: 0, margin: 12999 }]);
+});
+
+test("a missing product cost uses the same half-price default as product creation", () => {
+  const userId = addCustomer();
+  db.exec("UPDATE products SET cost_cents = NULL WHERE id = 'p-101'");
+  fillCart(userId, [["p-101", 1]]);
+  checkout(userId, bank().charge);
+  assert.equal(db.prepare("SELECT unit_cost_cents FROM order_items").get().unit_cost_cents, 6499);
+});
+
 test("U16 the charged amount comes from server prices, not from the client", () => {
   const userId = addCustomer();
   fillCart(userId, [["p-101", 1]]);

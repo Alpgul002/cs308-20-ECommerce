@@ -115,6 +115,17 @@ export const migrations = [
       // Popularity counts the units sold of every listed product; the primary key starts with order_id.
       db.exec("CREATE INDEX idx_order_items_product ON order_items(product_id)");
     }
+  },
+  {
+    version: 14,
+    name: "order-item-cost-at-sale",
+    up(db) {
+      // Historical costs cannot be reconstructed from the current product catalog.
+      db.exec(`
+        ALTER TABLE order_items ADD COLUMN unit_cost_cents INTEGER
+          CHECK (unit_cost_cents IS NULL OR (typeof(unit_cost_cents) = 'integer' AND unit_cost_cents >= 0));
+      `);
+    }
   }
 ];
 

@@ -16,7 +16,8 @@ export function findAttempt(db, userId, idempotencyKey) {
 function readCartLines(db, userId) {
   return db.prepare(`
     SELECT ci.cart_id AS cartId, ci.product_id AS productId, ci.quantity,
-           p.name, p.price_cents AS unitPriceCents, p.stock, p.deleted_at IS NULL AS active
+           p.name, p.price_cents AS unitPriceCents, COALESCE(p.cost_cents, p.price_cents / 2) AS unitCostCents,
+           p.stock, p.deleted_at IS NULL AS active
     FROM carts c
     JOIN cart_items ci ON ci.cart_id = c.id
     JOIN products p ON p.id = ci.product_id
@@ -103,9 +104,12 @@ export function placeOrder(db, {
     `).run(userId, totalCents, customerName, addressSnapshot,
       billing.type, billing.name, billing.taxId, billing.taxOffice, billing.address, VAT_RATE_PERCENT).lastInsertRowid);
     const addItem = db.prepare(`
-      INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, quantity) VALUES (?, ?, ?, ?, ?)
+      INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, unit_cost_cents, quantity)
+      VALUES (?, ?, ?, ?, ?, ?)
     `);
-    for (const line of lines) addItem.run(orderId, line.productId, line.name, line.unitPriceCents, line.quantity);
+    for (const line of lines) {
+      addItem.run(orderId, line.productId, line.name, line.unitPriceCents, line.unitCostCents, line.quantity);
+    }
     db.prepare(`
       INSERT INTO payments (order_id, amount_cents, status, card_last4) VALUES (?, ?, 'completed', ?)
     `).run(orderId, totalCents, payment.cardLast4 ?? null);
