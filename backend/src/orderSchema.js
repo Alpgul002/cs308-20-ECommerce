@@ -28,3 +28,25 @@ export function addCheckoutColumns(db) {
     );
   `);
 }
+
+// Replace just the constrained column. Dropping orders would break foreign
+// keys and cascade to the invoice queue for existing purchases.
+export function addCancelledStatus(db) {
+  db.exec(`
+    DROP INDEX idx_orders_status;
+    ALTER TABLE orders RENAME COLUMN status TO previous_status;
+    ALTER TABLE orders ADD COLUMN status TEXT NOT NULL DEFAULT 'processing'
+      CHECK (status IN ('processing', 'in-transit', 'delivered', 'cancelled'));
+    UPDATE orders SET status = previous_status;
+    ALTER TABLE orders DROP COLUMN previous_status;
+    CREATE INDEX idx_orders_status ON orders(status);
+
+    CREATE TRIGGER orders_guard_cancellation BEFORE UPDATE OF status ON orders
+    WHEN OLD.status <> NEW.status AND (
+      OLD.status = 'cancelled' OR (NEW.status = 'cancelled' AND OLD.status <> 'processing')
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'Invalid cancellation transition');
+    END;
+  `);
+}

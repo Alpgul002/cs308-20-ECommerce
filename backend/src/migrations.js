@@ -4,7 +4,7 @@ import { addInvoiceEmailJobs } from "./invoiceEmailJobs.js";
 import { addReviewModeration, addReviewRevision } from "./reviewSchema.js";
 import { seedCatalog } from "./seed.js";
 import { addDeliveryTimestamps } from "./deliveries.js";
-import { addCheckoutColumns } from "./orderSchema.js";
+import { addCancelledStatus, addCheckoutColumns } from "./orderSchema.js";
 import { addInvoiceDetails } from "./invoiceDetails.js";
 import { createShopTables } from "./shopSchema.js";
 
@@ -126,7 +126,8 @@ export const migrations = [
           CHECK (unit_cost_cents IS NULL OR (typeof(unit_cost_cents) = 'integer' AND unit_cost_cents >= 0));
       `);
     }
-  }
+  },
+  { version: 15, name: "cancelled-orders", up: addCancelledStatus }
 ];
 
 export function runMigrations(db, list = migrations) {

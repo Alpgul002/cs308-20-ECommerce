@@ -5,7 +5,7 @@ export function feedbackEligibility(db, productId, userId) {
     SELECT o.status,
       EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.status = 'completed') AS paid
     FROM orders o JOIN order_items i ON i.order_id = o.id
-    WHERE o.user_id = ? AND i.product_id = ?
+    WHERE o.user_id = ? AND i.product_id = ? AND o.status <> 'cancelled'
   `).all(userId, productId);
   if (purchases.some((order) => order.paid && order.status === "delivered")) {
     return { eligible: true, reason: null };

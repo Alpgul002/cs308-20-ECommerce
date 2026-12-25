@@ -1,5 +1,5 @@
 import { HttpError } from "./errors.js";
-import { ORDER_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "./deliveryStatus.js";
+import { DELIVERY_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "./deliveryStatus.js";
 
 // Migration 9: when the order left the warehouse and when it was delivered.
 export function addDeliveryTimestamps(db) {
@@ -18,7 +18,8 @@ const DELIVERY_COLUMNS = `
   COALESCE(o.total_cents,
     (SELECT SUM(unit_price_cents * quantity) FROM order_items WHERE order_id = o.id), 0) AS totalCents
 `;
-const PAID = "EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.status = 'completed')";
+const PAID_DELIVERY = `o.status <> 'cancelled'
+  AND EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.status = 'completed')`;
 
 function toDelivery(db, row) {
   const items = db.prepare(`
@@ -46,14 +47,14 @@ export function listDeliveries(db, { status } = {}) {
   return db.prepare(`
     SELECT ${DELIVERY_COLUMNS}
     FROM orders o JOIN users u ON u.id = o.user_id
-    WHERE ${PAID} ${filter}
+    WHERE ${PAID_DELIVERY} ${filter}
     ORDER BY CASE o.status WHEN 'processing' THEN 0 WHEN 'in-transit' THEN 1 ELSE 2 END, o.created_at, o.id
   `).all(...(status ? [status] : [])).map((row) => toDelivery(db, row));
 }
 
 function findDelivery(db, orderId) {
   const row = db.prepare(`
-    SELECT ${DELIVERY_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ? AND ${PAID}
+    SELECT ${DELIVERY_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ? AND ${PAID_DELIVERY}
   `).get(orderId);
   return row ? toDelivery(db, row) : null;
 }
@@ -77,5 +78,5 @@ export function advanceDelivery(db, orderId, to) {
 }
 
 export function isKnownStatus(value) {
-  return ORDER_STATUSES.includes(value);
+  return DELIVERY_STATUSES.includes(value);
 }

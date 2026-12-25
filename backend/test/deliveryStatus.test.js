@@ -1,8 +1,8 @@
-// Unit tests for the delivery status rule (S3-23). Pure functions: no database, no HTTP.
+// Delivery transitions and their relationship to the order schema.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { ORDER_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "../src/deliveryStatus.js";
+import { createDatabase } from "../src/db.js";
+import { DELIVERY_STATUSES, ORDER_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "../src/deliveryStatus.js";
 
 test("U19 jumping from processing straight to delivered is refused", () => {
   assert.equal(transitionProblem("processing", "delivered"), "skipped_step");
@@ -26,7 +26,7 @@ test("a delivered order is final", () => {
 });
 
 test("setting the status an order already has is refused", () => {
-  for (const status of ORDER_STATUSES) assert.equal(transitionProblem(status, status), "already_in_status");
+  for (const status of DELIVERY_STATUSES) assert.equal(transitionProblem(status, status), "already_in_status");
 });
 
 test("unknown target statuses are refused, including near misses", () => {
@@ -35,8 +35,10 @@ test("unknown target statuses are refused, including near misses", () => {
   }
 });
 
-test("an order in an unexpected stored status cannot be moved", () => {
+test("cancellation is outside the delivery sequence", () => {
   assert.equal(transitionProblem("cancelled", "in-transit"), "unknown_current_status");
+  assert.equal(transitionProblem("processing", "cancelled"), "unknown_status");
+  assert.equal(nextStatus("cancelled"), null);
 });
 
 test("nextStatus walks the chain and stops after delivered", () => {
@@ -52,9 +54,11 @@ test("each reached status has its own timestamp column", () => {
   assert.equal(timestampColumnFor("processing"), null);
 });
 
-test("the status list is frozen and matches the database CHECK constraint", () => {
+test("the status list is frozen and matches the migrated database CHECK constraint", (t) => {
   assert.ok(Object.isFrozen(ORDER_STATUSES));
-  const schema = readFileSync(new URL("../src/orderSchema.js", import.meta.url), "utf8");
+  const db = createDatabase(":memory:");
+  t.after(() => db.close());
+  const schema = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'orders'").get().sql;
   const check = schema.match(/status IN \(([^)]*)\)/)[1];
   assert.deepEqual(check.split(",").map((value) => value.trim().replace(/'/g, "")), [...ORDER_STATUSES]);
 });

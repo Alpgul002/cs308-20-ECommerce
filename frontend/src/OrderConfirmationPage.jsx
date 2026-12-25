@@ -1,6 +1,7 @@
 import { MapPin, PackageCheck } from "lucide-react";
 import { useEffect, useRef } from "react";
 import InvoiceActions from "./InvoiceActions.jsx";
+import { deliveryStatusLabel } from "./orderHistory.js";
 
 export function confirmationDetails({ id, currency, status, deliveryAddress, totalCents, items }) {
   return {
@@ -13,7 +14,7 @@ export default function OrderConfirmationPage({ order, onDone, onMyOrders, onSig
   const heading = useRef(null);
   useEffect(() => { heading.current.focus(); }, []);
   const money = new Intl.NumberFormat("en-US", { style: "currency", currency: order.currency });
-  const status = { processing: "Processing", "in-transit": "In transit", delivered: "Delivered" };
+  const cancelled = order.status === "cancelled";
 
   return (
     <main className="checkout-page">
@@ -21,8 +22,8 @@ export default function OrderConfirmationPage({ order, onDone, onMyOrders, onSig
         <div className="checkout-heading">
           <div>
             <p className="eyebrow">ORDER #{order.id}</p>
-            <h1 ref={heading} tabIndex={-1}>Order confirmed</h1>
-            <p>Your payment succeeded and your order was placed.</p>
+            <h1 ref={heading} tabIndex={-1}>{cancelled ? "Order cancelled" : "Order confirmed"}</h1>
+            {!cancelled && <p>Your payment succeeded and your order was placed.</p>}
           </div>
         </div>
         <div className="checkout-grid">
@@ -47,7 +48,7 @@ export default function OrderConfirmationPage({ order, onDone, onMyOrders, onSig
               <MapPin size={20} aria-hidden="true" />
               <h2 id="confirmed-delivery">Delivery details</h2>
             </div>
-            <p><strong>{status[order.status] ?? order.status}</strong></p>
+            <p><strong>{deliveryStatusLabel(order.status)}</strong></p>
             <p className="checkout-address">{order.deliveryAddress}</p>
             <button type="button" className="primary-button wide" onClick={onDone}>Continue shopping</button>
             <button type="button" className="outline-button wide payment-cancel" onClick={onMyOrders}>My orders</button>
