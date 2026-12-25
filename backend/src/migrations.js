@@ -1,5 +1,7 @@
 import { addProductRatings } from "./feedback.js";
 import { createAddressTable } from "./addresses.js";
+import { addChatTables } from "./chatSchema.js";
+import { addCommerceTables } from "./commerceSchema.js";
 import { addInvoiceEmailJobs } from "./invoiceEmailJobs.js";
 import { addReviewModeration, addReviewRevision } from "./reviewSchema.js";
 import { seedCatalog } from "./seed.js";
@@ -127,7 +129,9 @@ export const migrations = [
       `);
     }
   },
-  { version: 15, name: "cancelled-orders", up: addCancelledStatus }
+  { version: 15, name: "cancelled-orders", up: addCancelledStatus },
+  { version: 16, name: "discounts-wishlists-and-refunds", up: addCommerceTables },
+  { version: 17, name: "support-chat", up: addChatTables }
 ];
 
 export function runMigrations(db, list = migrations) {
