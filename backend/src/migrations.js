@@ -136,7 +136,16 @@ export const migrations = [
   { version: 18, name: "support-bot", up: addSupportBot },
   { version: 19, name: "protect-private-fields", up: protectPrivateFields },
   { version: 20, name: "account-recovery-and-verification", up: addAccountSecurity },
-  { version: 21, name: "payment-decline-limits", up: addPaymentLimits }
+  { version: 21, name: "payment-decline-limits", up: addPaymentLimits },
+  {
+    version: 22,
+    name: "remove-legacy-field-remnants",
+    up(db) {
+      // VACUUM cannot run inside this transaction. Keep the cleanup pending until
+      // both the database and WAL have been rebuilt, even after a restart.
+      db.exec("ALTER TABLE field_key_check ADD COLUMN compacted_at INTEGER");
+    }
+  }
 ];
 
 export function runMigrations(db, list = migrations) {
