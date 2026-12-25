@@ -114,6 +114,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Sprint Backlog](docs/SPRINT_BACKLOG.m
 | POST | `/api/auth/logout` | End the current session |
 | GET | `/api/auth/me` | Current user, 401 when signed out |
 | POST | `/api/products` | Add a product (product manager) |
+| PATCH | `/api/products/:id` | Change the price (sales manager), or stock and details (product manager) |
 | DELETE | `/api/products/:id` | Remove a product (product manager) |
 | POST | `/api/checkout` | Pay for the account cart with the mock bank (customer, `Idempotency-Key` header) |
 | GET | `/api/orders` | Signed-in customer's order history |

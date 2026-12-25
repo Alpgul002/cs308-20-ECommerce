@@ -2,14 +2,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { Router } from "express";
 import { getProduct, isValidCartInput } from "./catalog.js";
 import { HttpError } from "./errors.js";
-import { GUEST_CART_TTL_MS } from "./guestCarts.js";
+import { GUEST_CART_TTL_MS, purgeExpiredGuestCarts } from "./guestCarts.js";
 import { GUEST_CART_COOKIE } from "./middleware.js";
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 
 function guestCart(db, req) {
   const token = req.cookies?.[GUEST_CART_COOKIE];
   if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return null;
-  return db.prepare("SELECT id FROM carts WHERE guest_hash = ? AND guest_expires_at > ?")
+  return db.prepare("SELECT id FROM carts WHERE guest_hash = ? AND expires_at > ?")
     .get(hash(token), Date.now());
 }
 
@@ -100,7 +100,7 @@ export function mergeGuestCart(db, req, userId) {
     if (account) {
       db.prepare("DELETE FROM carts WHERE id = ?").run(guest.id);
     } else {
-      db.prepare("UPDATE carts SET user_id = ?, guest_hash = NULL, guest_expires_at = NULL WHERE id = ?")
+      db.prepare("UPDATE carts SET user_id = ?, guest_hash = NULL, expires_at = NULL WHERE id = ?")
         .run(userId, guest.id);
     }
     return adjustments;
@@ -119,9 +119,11 @@ export function createCartRouter(db, cookieSecure) {
       if (!cart && !create) return [];
       if (!cart && req.user) cart = createAccountCart(db, req.user.id);
       if (!cart) {
+        const now = Date.now();
+        purgeExpiredGuestCarts(db, now);
         token = randomBytes(32).toString("hex");
-        const result = db.prepare("INSERT INTO carts (guest_hash, guest_expires_at) VALUES (?, ?)")
-          .run(hash(token), Date.now() + GUEST_CART_TTL_MS);
+        const result = db.prepare("INSERT INTO carts (guest_hash, expires_at) VALUES (?, ?)")
+          .run(hash(token), now + GUEST_CART_TTL_MS);
         cart = { id: result.lastInsertRowid };
       }
       update(cart);
@@ -162,7 +164,7 @@ export function createCartRouter(db, cookieSecure) {
 
   router.post("/import", (req, res) => {
     if (!isValidCartInput(req.body?.items)) throw new HttpError(400, "Invalid cart items.");
-    mutate(req, res, (cart) => importItems(db, cart, req.body.items));
+    mutate(req, res, (cart) => importItems(db, cart, req.body.items), { create: req.body.items.length > 0 });
   });
 
   router.put("/items/:productId", (req, res) => {

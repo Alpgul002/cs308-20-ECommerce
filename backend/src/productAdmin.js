@@ -1,3 +1,4 @@
+import { ROLES } from "./auth.js";
 import { getProduct } from "./catalog.js";
 import { HttpError } from "./errors.js";
 
@@ -12,50 +13,121 @@ const TEXT_LIMITS = {
   name: 120, brand: 60, model: 60, serialNumber: 60, description: 2000, warrantyStatus: 40, distributor: 120
 };
 const NUMBER_RANGES = {
-  stock: [0, 1_000_000], priceCents: [1, 100_000_000], warrantyMonths: [0, 120]
+  stock: [0, 1_000_000], priceCents: [1, 100_000_000], warrantyMonths: [0, 120], costCents: [0, 100_000_000]
 };
-const MAX_COST_CENTS = 100_000_000;
+const CHOICES = { imageKey: IMAGE_KEYS, accent: ACCENTS };
+const MAX_STOCK = NUMBER_RANGES.stock[1];
 const MAX_PRODUCT_NUMBER = 999; // Frontend and cart validation both require the p-NNN format.
+
+// The columns an update may write. stock is missing on purpose: see validateProductChanges.
+const COLUMNS = {
+  name: "name", brand: "brand", model: "model", serialNumber: "serial_number", description: "description",
+  warrantyMonths: "warranty_months", warrantyStatus: "warranty_status", distributor: "distributor",
+  categorySlug: "category_slug", imageKey: "image_key", accent: "accent",
+  costCents: "cost_cents", priceCents: "price_cents"
+};
+const CREATE_FIELDS = [
+  ...Object.keys(TEXT_LIMITS), ...Object.keys(NUMBER_RANGES), "categorySlug", ...Object.keys(CHOICES)
+];
 
 function isWholeNumberInRange(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
+// Adding and editing a product share these rules. Returns the clean value and what is wrong with it.
+function checkField(db, field, raw) {
+  if (Object.hasOwn(TEXT_LIMITS, field)) {
+    const max = TEXT_LIMITS[field];
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (!value) return { value, problem: `${field} is required.` };
+    return { value, problem: value.length > max ? `${field} must be at most ${max} characters.` : null };
+  }
+  if (Object.hasOwn(NUMBER_RANGES, field)) {
+    const [min, max] = NUMBER_RANGES[field];
+    const valid = isWholeNumberInRange(raw, min, max);
+    return { value: raw, problem: valid ? null : `${field} must be a whole number from ${min} to ${max}.` };
+  }
+  if (field === "categorySlug") {
+    const exists = typeof raw === "string" && db.prepare("SELECT 1 FROM categories WHERE slug = ?").get(raw);
+    return { value: raw, problem: exists ? null : "Choose an existing category." };
+  }
+  const valid = CHOICES[field].includes(raw);
+  return { value: raw, problem: valid ? null : `${field} must be one of: ${CHOICES[field].join(", ")}.` };
+}
+
+function failIfInvalid(fields) {
+  if (Object.keys(fields).length) throw new HttpError(400, "Please check the highlighted fields.", fields);
+}
+
 // Reads only known fields, so id, popularity and deleted_at cannot be set by the client.
 export function validateProductInput(db, body) {
+  // PDF item 11: the cost defaults to 50% of the sale price unless the manager gives one.
+  const defaults = {
+    costCents: Math.floor(body?.priceCents / 2), imageKey: IMAGE_KEYS[0], accent: ACCENTS[0]
+  };
   const input = {};
   const fields = {};
-
-  for (const [field, max] of Object.entries(TEXT_LIMITS)) {
-    input[field] = typeof body?.[field] === "string" ? body[field].trim() : "";
-    if (!input[field]) fields[field] = `${field} is required.`;
-    else if (input[field].length > max) fields[field] = `${field} must be at most ${max} characters.`;
+  for (const field of CREATE_FIELDS) {
+    const { value, problem } = checkField(db, field, body?.[field] ?? defaults[field]);
+    input[field] = value;
+    if (problem) fields[field] = problem;
   }
-  for (const [field, [min, max]] of Object.entries(NUMBER_RANGES)) {
-    input[field] = body?.[field];
-    if (!isWholeNumberInRange(input[field], min, max)) {
-      fields[field] = `${field} must be a whole number from ${min} to ${max}.`;
+  // Without a valid price the default cost means nothing, so report the price alone.
+  if (fields.priceCents) delete fields.costCents;
+  failIfInvalid(fields);
+  return input;
+}
+
+// PDF items 11 and 12: the sales manager sets the price; the product manager has the rest.
+function editorOf(field) {
+  if (field === "priceCents") return ROLES.SALES_MANAGER;
+  return field === "stockChange" || Object.hasOwn(COLUMNS, field) ? ROLES.PRODUCT_MANAGER : null;
+}
+
+/**
+ * Checks the fields of a partial update. Only fields that were sent are changed.
+ * Stock is sent as stockChange, the number of units to add or remove: customers keep buying
+ * while a manager has the page open, and an absolute number would undo those sales.
+ */
+export function validateProductChanges(db, body, role) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || !Object.keys(body).length) {
+    throw new HttpError(400, "Send at least one product field to change.");
+  }
+  const changes = {};
+  const fields = {};
+  const forbidden = [];
+  for (const [field, raw] of Object.entries(body)) {
+    const editor = editorOf(field);
+    if (field === "stock") {
+      fields.stock = "Send stockChange, the number of units to add or remove.";
+    } else if (!editor) {
+      fields[field] = "This field cannot be changed.";
+    } else if (editor !== role) {
+      forbidden.push(field);
+    } else if (field === "stockChange") {
+      changes.stockChange = raw;
+      if (raw === 0 || !isWholeNumberInRange(raw, -MAX_STOCK, MAX_STOCK)) {
+        fields.stockChange = `stockChange must be a whole number from -${MAX_STOCK} to ${MAX_STOCK}, except 0.`;
+      }
+    } else {
+      const { value, problem } = checkField(db, field, raw);
+      changes[field] = value;
+      if (problem) fields[field] = problem;
     }
   }
-
-  // PDF item 11: the cost defaults to 50% of the sale price unless the manager gives one.
-  input.costCents = body?.costCents ?? Math.floor(input.priceCents / 2);
-  if (!fields.priceCents && !isWholeNumberInRange(input.costCents, 0, MAX_COST_CENTS)) {
-    fields.costCents = `costCents must be a whole number from 0 to ${MAX_COST_CENTS}.`;
+  if (forbidden.length) {
+    const editor = role === ROLES.SALES_MANAGER ? "product" : "sales";
+    throw new HttpError(403, `Only the ${editor} manager can change: ${forbidden.join(", ")}.`);
   }
+  failIfInvalid(fields);
+  return changes;
+}
 
-  input.categorySlug = body?.categorySlug;
-  const categoryExists = typeof input.categorySlug === "string" &&
-    db.prepare("SELECT 1 FROM categories WHERE slug = ?").get(input.categorySlug);
-  if (!categoryExists) fields.categorySlug = "Choose an existing category.";
-
-  input.imageKey = body?.imageKey ?? IMAGE_KEYS[0];
-  if (!IMAGE_KEYS.includes(input.imageKey)) fields.imageKey = `imageKey must be one of: ${IMAGE_KEYS.join(", ")}.`;
-  input.accent = body?.accent ?? ACCENTS[0];
-  if (!ACCENTS.includes(input.accent)) fields.accent = `accent must be one of: ${ACCENTS.join(", ")}.`;
-
-  if (Object.keys(fields).length) throw new HttpError(400, "Please check the highlighted fields.", fields);
-  return input;
+function duplicateSerialOr(error) {
+  if (error.code !== "SQLITE_CONSTRAINT_UNIQUE") return error;
+  return new HttpError(409, "A product with this serial number already exists.", {
+    serialNumber: "A product with this serial number already exists."
+  });
 }
 
 // Removed products keep their row, so MAX() can never hand a used ID out again.
@@ -83,12 +155,34 @@ export function createProduct(db, input) {
     // The public catalog never exposes cost, so it is added only for the manager who set it.
     return { ...getProduct(db, id), costCents: input.costCents };
   } catch (error) {
-    if (error.code === "SQLITE_CONSTRAINT_UNIQUE") {
-      throw new HttpError(409, "A product with this serial number already exists.", {
-        serialNumber: "A product with this serial number already exists."
-      });
-    }
-    throw error;
+    throw duplicateSerialOr(error);
+  }
+}
+
+// Returns null when the product does not exist. Only the changed columns are written, so a price
+// change and a description change at the same time both survive.
+export function updateProduct(db, id, { stockChange = 0, ...changes }) {
+  try {
+    // IMMEDIATE holds the write lock from reading the stock until the update.
+    return db.transaction(() => {
+      const row = db.prepare("SELECT stock FROM products WHERE id = ? AND deleted_at IS NULL").get(id);
+      if (!row) return null;
+      const stock = row.stock + stockChange;
+      if (stock < 0) {
+        throw new HttpError(409, `Only ${row.stock} in stock, so ${-stockChange} cannot be removed.`, undefined, {
+          code: "insufficient_stock", stock: row.stock
+        });
+      }
+      if (stock > MAX_STOCK) failIfInvalid({ stockChange: `Stock can be at most ${MAX_STOCK}.` });
+      const names = Object.keys(changes);
+      const assignments = ["stock = ?", ...names.map((name) => `${COLUMNS[name]} = ?`)];
+      db.prepare(`UPDATE products SET ${assignments.join(", ")} WHERE id = ?`)
+        .run(stock, ...names.map((name) => changes[name]), id);
+      const { costCents } = db.prepare("SELECT cost_cents AS costCents FROM products WHERE id = ?").get(id);
+      return { ...getProduct(db, id), costCents };
+    }).immediate();
+  } catch (error) {
+    throw duplicateSerialOr(error);
   }
 }
 

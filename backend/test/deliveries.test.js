@@ -89,15 +89,15 @@ test("unpaid orders are not deliveries", async () => {
 
 test("a cancelled order stays in history but leaves delivery, popularity and review eligibility", async () => {
   const order = await buy(customer, [["p-101", 2]]);
-  const cancel = db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ?");
+  const cancel = db.prepare("UPDATE orders SET status = 'cancelled', cancelled_at = CURRENT_TIMESTAMP WHERE id = ?");
   await move(manager, order.id, "cancelled").expect(400);
   cancel.run(order.id);
   await manager.get("/api/deliveries").expect(200, { deliveries: [] });
-  await move(manager, order.id, "in-transit").expect(404);
+  await move(manager, order.id, "in-transit").expect(409);
   assert.equal((await customer.get("/api/orders").expect(200)).body.orders[0].status, "cancelled");
   assert.equal((await customer.get("/api/products/p-101").expect(200)).body.product.popularity, 0);
   assert.equal((await customer.get("/api/products/p-101/feedback").expect(200)).body.eligibility.reason, "purchase_required");
-  assert.throws(() => db.prepare("UPDATE orders SET status = 'processing' WHERE id = ?").run(order.id),
+  assert.throws(() => db.prepare("UPDATE orders SET status = 'processing', cancelled_at = NULL WHERE id = ?").run(order.id),
     /Invalid cancellation transition/);
 
   const shipped = await buy(customer, [["p-102", 1]]);

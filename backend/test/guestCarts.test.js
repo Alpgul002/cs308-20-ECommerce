@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Database from "better-sqlite3";
 import request from "supertest";
 import { GUEST_CART_TTL_MS, purgeExpiredGuestCarts } from "../src/guestCarts.js";
+import { createDatabase } from "../src/db.js";
 import { migrations, runMigrations } from "../src/migrations.js";
 import { createTestApp, validCustomer } from "../test-support/helpers.js";
 
@@ -32,7 +36,7 @@ test("expired guest cookies cannot load or merge a cart before the next cleanup"
   t.after(() => db.close());
   const guest = request.agent(app);
   await guest.put(item).send({ quantity: 1 }).expect(200);
-  db.exec("UPDATE carts SET guest_expires_at = 1");
+  db.exec("UPDATE carts SET expires_at = 1");
   await guest.get("/api/cart").expect(200, { items: [] });
   await guest.post("/api/auth/register").send(validCustomer()).expect(201);
   await guest.get("/api/cart").expect(200, { items: [] });
@@ -46,11 +50,11 @@ test("expiry excludes active guests and carts adopted during registration", asyn
   const buyer = request.agent(app);
   await buyer.put(item).send({ quantity: 2 }).expect(200);
   await buyer.post("/api/auth/register").send(validCustomer()).expect(201);
-  assert.equal(db.prepare("SELECT guest_expires_at FROM carts").pluck().get(), null);
+  assert.equal(db.prepare("SELECT expires_at FROM carts").pluck().get(), null);
   const before = Date.now();
   const created = await request(app).put(item).send({ quantity: 1 }).expect(200);
   assert.match(created.headers["set-cookie"][0], /Max-Age=2592000/);
-  const expires = db.prepare("SELECT guest_expires_at FROM carts WHERE guest_hash IS NOT NULL").pluck().get();
+  const expires = db.prepare("SELECT expires_at FROM carts WHERE guest_hash IS NOT NULL").pluck().get();
   assert.ok(expires >= before + GUEST_CART_TTL_MS && expires <= Date.now() + GUEST_CART_TTL_MS);
   assert.equal(purgeExpiredGuestCarts(db, expires - 1), 0);
   assert.equal(purgeExpiredGuestCarts(db, expires), 1);
@@ -58,18 +62,21 @@ test("expiry excludes active guests and carts adopted during registration", asyn
   await buyer.get("/api/cart").expect(200, { items: [{ productId: "p-101", quantity: 2 }] });
 });
 
-test("upgrading cleans legacy empty carts and expires 1,000 populated carts exactly once", (t) => {
-  const db = new Database(":memory:");
-  t.after(() => db.close());
-  db.pragma("foreign_keys = ON");
-  runMigrations(db, migrations.filter(({ version }) => version <= 13));
-  db.exec(`
+test("reopening cleans legacy empty carts and expires 1,000 populated carts exactly once", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "orbit-guest-upgrade-"));
+  const path = join(dir, "store.sqlite");
+  const legacy = new Database(path);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  runMigrations(legacy, migrations.filter(({ version }) => version <= 13));
+  legacy.exec(`
     WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM ids WHERE i < 1000)
     INSERT INTO carts(guest_hash) SELECT 'guest-' || i FROM ids;
     INSERT INTO cart_items(cart_id, product_id, quantity) SELECT id, 'p-101', 1 FROM carts;
     INSERT INTO carts(guest_hash) VALUES ('empty');
   `);
-  runMigrations(db);
+  legacy.close();
+  const db = createDatabase(path);
+  t.after(() => db.close());
   assert.equal(guestCount(db), 1000);
   assert.equal(purgeExpiredGuestCarts(db), 0);
   assert.equal(purgeExpiredGuestCarts(db, Date.now() + GUEST_CART_TTL_MS), 1000);

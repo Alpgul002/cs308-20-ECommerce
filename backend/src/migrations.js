@@ -1,15 +1,14 @@
 import { addProductRatings } from "./feedback.js";
 import { createAddressTable } from "./addresses.js";
-import { addChatTables } from "./chatSchema.js";
-import { addCommerceTables } from "./commerceSchema.js";
-import { addGuestCartExpiry } from "./guestCarts.js";
+import { addCommerceGuards } from "./commerceGuards.js";
 import { addInvoiceEmailJobs } from "./invoiceEmailJobs.js";
 import { addReviewModeration, addReviewRevision } from "./reviewSchema.js";
 import { seedCatalog } from "./seed.js";
 import { addDeliveryTimestamps } from "./deliveries.js";
-import { addCancelledStatus, addCheckoutColumns } from "./orderSchema.js";
+import { addCheckoutColumns, addItemCost, addOrderCancellation } from "./orderSchema.js";
 import { addInvoiceDetails } from "./invoiceDetails.js";
-import { createShopTables } from "./shopSchema.js";
+import { createSalesAndSupportTables } from "./salesAndSupportSchema.js";
+import { addGuestCartExpiry, createShopTables } from "./shopSchema.js";
 
 function reconcileInvoiceAndAddressSchema(db) {
   // The standalone address branch used v10 for its address table. Upgrade both
@@ -121,19 +120,15 @@ export const migrations = [
   },
   {
     version: 14,
-    name: "order-item-cost-at-sale",
+    name: "order-cancellation-and-item-cost",
     up(db) {
-      // Historical costs cannot be reconstructed from the current product catalog.
-      db.exec(`
-        ALTER TABLE order_items ADD COLUMN unit_cost_cents INTEGER
-          CHECK (unit_cost_cents IS NULL OR (typeof(unit_cost_cents) = 'integer' AND unit_cost_cents >= 0));
-      `);
+      addOrderCancellation(db);
+      addItemCost(db);
     }
   },
-  { version: 15, name: "cancelled-orders", up: addCancelledStatus },
-  { version: 16, name: "discounts-wishlists-and-refunds", up: addCommerceTables },
-  { version: 17, name: "support-chat", up: addChatTables },
-  { version: 18, name: "expire-guest-carts", up: addGuestCartExpiry }
+  { version: 15, name: "guest-cart-expiry", up: addGuestCartExpiry },
+  { version: 16, name: "wishlist-discounts-returns-and-support", up: createSalesAndSupportTables },
+  { version: 17, name: "order-return-and-chat-guards", up: addCommerceGuards }
 ];
 
 export function runMigrations(db, list = migrations) {

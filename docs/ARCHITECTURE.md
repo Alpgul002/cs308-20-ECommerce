@@ -32,6 +32,36 @@ Schema changes go through versioned migrations in `backend/src/migrations.js`.
    image_key, accent, deleted_at)`
 - `users(id PK, name, email UNIQUE, tax_id, home_address, password_hash, role, created_at)`
 - `sessions(token_hash PK, user_id FK, created_at, expires_at)`
+- `carts(id PK, user_id FK or guest_hash, expires_at)` stores guest carts for the 30-day
+  lifetime of the cookie. Reads and sign-in check expiry immediately. Removing the
+  last line deletes a guest cart. Database startup removes abandoned empty carts.
+  Expired rows and their lines are purged on startup, hourly in the API server and
+  when creating a guest cart. Account carts have no guest expiry.
+- `orders(..., status, cancelled_at)`: `processing`, `in-transit`, `delivered` or `cancelled`.
+- `order_items(order_id, product_id, product_name, unit_price_cents, unit_cost_cents, quantity)`:
+  price and cost are copied at the time of sale. Use
+  `(unit_price_cents - unit_cost_cents) * quantity` for the line margin.
+  Migration 14 backfills earlier sales once using the catalog cost at upgrade
+  time, or half the recorded price if the cost is missing. Those values are
+  estimates if costs changed before migration. Costs stay internal.
+
+### Tables waiting for their features
+
+Migration 16 created these tables. Migration 17 adds checks for cancellations,
+return quantities and eligibility, and support message state. The API still
+needs to authorize the actors and handle the workflows below.
+
+| Table | Enforced by the database | Left to the service |
+| --- | --- | --- |
+| `wishlist_items` | A product is on a customer's list once | |
+| `discounts` | 1–99 percent, one active discount per product | Set `products.price_cents` when it starts and restore `original_price_cents` when it ends. Refuse a price change through `PATCH /api/products/:id` while a discount is active |
+| `return_requests` | Paid and delivered purchase within 30 days, one open request per item, cumulative quantity limited to units purchased excluding rejected requests, decision history | Issue the refund using the original unit price and restock returned units |
+| `support_chats`, `support_messages`, `support_attachments` | One open chat per owner, agent messages require assignment, closed chats reject messages, files up to 10 MB | Authorize participants and validate file types. JSON bodies are limited to 32 KB, so uploads need their own route |
+
+Cancelling an order must, in one transaction, check that it is still `processing`, set `status`
+and `cancelled_at`, put the units back in stock and mark the payment `refunded`.
+The database allows cancellation only from `processing` and prevents reopening.
+Cancelled orders stay in history and are excluded from delivery, units sold and feedback eligibility.
 
 Removing a product sets `deleted_at` and keeps the row, so orders and refunds can still
 resolve it and its ID is never reused.
@@ -42,35 +72,6 @@ demo *model identifiers*, not one serial per physical unit.
 
 `POST /api/cart/validate` checks product IDs, unique line items, integer quantities
 (1–20), prices, and stock. It DOES NOT reserve stock, process cards, or place orders.
-
-### Checkout and guest cart migrations (v14–18)
-
-- **v14** stores the catalog cost in `order_items.unit_cost_cents` in the checkout
-  transaction. For a product without a cost, checkout uses half the unit price
-  rounded down, matching product creation. A zero cost stays zero. Rows from
-  before v14 have unknown cost (`NULL`). For margin reports use
-  `(unit_price_cents - unit_cost_cents) * quantity` and flag missing costs before
-  aggregating. SQLite's `SUM` skips nulls. The customer API omits internal costs.
-- **v15** accepts `cancelled` as a terminal order status reached from `processing`.
-  Cancelled orders remain in customer history and are excluded from delivery
-  management, units sold and purchase eligibility for feedback.
-- **v16** adds `discounts` per product (`rate_bps` of 1250 means 12.5%),
-  `wishlist_items` keyed by user and product, and `refunds` keyed to purchased
-  order lines. Paid, delivered purchases qualify for requests within 30 days of
-  purchase. Pending, approved and refunded quantities count toward the purchased
-  quantity. Refund amounts use the recorded unit price.
-- **v17** adds `chat_conversations` for a customer or a guest, an optional
-  assigned agent, `chat_messages` and `chat_attachments` with file metadata.
-  A null message sender identifies the guest on a guest conversation.
-- **v18** gives a guest cart and its cookie the same 30-day lifetime. The API
-  checks expiry before loading or merging. Empty guest carts are removed immediately.
-  The database purges expired rows and their lines on open and the API server
-  repeats cleanup hourly. Older populated guest carts get 30 days from migration
-  because their creation times are unknown. Account carts are exempt.
-
-The new tables provide storage for upcoming features. The relevant services
-must still authorize actions and handle payment refunds, stock adjustments,
-discount application, customer notifications and real-time messaging.
 
 ## Authentication and authorization
 

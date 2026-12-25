@@ -217,7 +217,7 @@ POST `/orders/1/invoice/email/retry` uses invoice access rules and returns 202 w
 `delivery` object. Only a failed job can be requeued. Other job states return 409. SMTP
 configuration and status semantics are in [S3_CHECKOUT_ORDERS_API.md](S3_CHECKOUT_ORDERS_API.md).
 
-`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Checkout creates `processing` orders. Customer history also supports `in-transit`, `delivered` and `cancelled`. The delivery routes in section 8 exclude cancelled orders and only advance shipments. The order exposes nullable `inTransitAt` and `deliveredAt` timestamps. Purchase-time costs stay internal.
+`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`, `cancelled` (no route cancels an order yet); checkout creates `processing`. Product managers advance the status through the deliveries routes in section 8. The order also exposes nullable `inTransitAt` and `deliveredAt` timestamps.
 
 Invoice response example:
 
@@ -330,7 +330,16 @@ Public product example:
 
 The nine required business fields are ID, name, model, serial number, description, stock, price, warranty status and distributor. `popularity` is the number of units sold on orders with a completed payment, counted when the product is read. Current sort expressions are popularity descending/average rating descending/launch order (the stored `products.popularity` column)/name ascending, price ascending or descending/name ascending, and name case-insensitive ascending. Do not claim a further equal-name tie-break unless it is added and tested during regression work.
 
-Existing manager operations: POST `/products` is product-manager-only, returning 201 `{ product }` plus `Location`; DELETE `/products/:id` is product-manager-only, returning 200 `{ "deleted": true, "id": "p-101" }` or 404. Both return 401/403 on authorization failure. Creation accepts the public product fields except server-assigned `id`, `popularity`, `categoryName`; optional `costCents` defaults to half price rounded down and is returned only in the creation response. Required strings, numeric ranges, existing category and art values are validated in `productAdmin.js`; invalid input is 400 with fields, duplicate active serial/exhausted IDs is 409. There is no general update route.
+Existing manager operations: POST `/products` is product-manager-only, returning 201 `{ product }` plus `Location`; DELETE `/products/:id` is product-manager-only, returning 200 `{ "deleted": true, "id": "p-101" }` or 404. Both return 401/403 on authorization failure. Creation accepts the public product fields except server-assigned `id`, `popularity`, `categoryName`; optional `costCents` defaults to half price rounded down and is returned only in the creation response. Required strings, numeric ranges, existing category and art values are validated in `productAdmin.js`; invalid input is 400 with fields, duplicate active serial/exhausted IDs is 409.
+
+PATCH `/products/:id` changes only the fields that are sent and returns 200 `{ product }` including `costCents`. The fields depend on the role:
+
+| Role | Fields |
+| --- | --- |
+| Sales manager | `priceCents` |
+| Product manager | `stockChange`, `costCents`, `name`, `brand`, `model`, `serialNumber`, `description`, `warrantyMonths`, `warrantyStatus`, `distributor`, `categorySlug`, `imageKey`, `accent` |
+
+`stockChange` is the number of units to add (`25`) or remove (`-3`). An absolute `stock` is refused with 400, because it would undo sales made while the manager had the page open. Errors: 400 with `fields` for an invalid or unknown field, 401, 403 for another role's field, 404 for a missing or removed product, 409 `insufficient_stock` with the current `stock` when more units are removed than exist, and 409 for a duplicate serial number. A refused request changes nothing. There is no idempotency key, so do not resend a `stockChange` automatically.
 
 Sources: `backend/src/app.js`, `catalog.js`, `catalogFilters.js`, `productAdminRoutes.js`, `productAdmin.js`. Existing catalog/filter integration credit: former SCRUM-12 role; product administration/authentication changes: former SCRUM-13 role; catalog foundation and database work retain their existing Git history attribution.
 
@@ -345,7 +354,7 @@ Both routes require the `product_manager` role. Guests receive 401 and other rol
 
 The record includes `deliveryId`, `orderId`, `customer` (ID, name and email), address, items with quantities, total cents, current and next status, completion flag and timestamps. The list places processing deliveries first, followed by in-transit and delivered. Within each group it orders by creation time and ID.
 
-The two allowed steps are `processing → in-transit → delivered`. A 409 returns `code: "invalid_transition"`, `reason`, `currentStatus` and `allowedNext`. A completed delivery has a null next status. The manager and the customer read the same order.
+The two allowed steps are `processing → in-transit → delivered`. A 409 returns `code: "invalid_transition"`, `reason`, `currentStatus` and `allowedNext`. Cancelled orders are not in the list; moving one returns 409 with reason `order_cancelled`. A completed delivery has a null next status. The manager and the customer read the same order.
 
 ## 9. Schema and review
 

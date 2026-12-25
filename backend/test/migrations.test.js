@@ -61,7 +61,7 @@ test("database from before migrations upgrades without losing edited data", () =
   db.close();
 }));
 
-test("v13 purchases keep order, invoice, payment and retry data without inventing historical costs", (t) => {
+test("v13 purchases keep order, invoice, payment, retry data and their one-time cost backfill", (t) => {
   const db = new Database(":memory:");
   t.after(() => db.close());
   db.pragma("foreign_keys = ON");
@@ -79,6 +79,7 @@ test("v13 purchases keep order, invoice, payment and retry data without inventin
       VALUES (1, 'previous-key', 'approved', 7);
   `);
   runMigrations(db);
+  db.exec("UPDATE products SET cost_cents = 7777 WHERE id = 'p-101'");
   runMigrations(db);
   assert.deepEqual(db.pragma("foreign_key_check"), []);
   assert.deepEqual(db.prepare(`
@@ -88,7 +89,7 @@ test("v13 purchases keep order, invoice, payment and retry data without inventin
     JOIN payments p ON p.order_id = o.id JOIN invoice_email_jobs j ON j.order_id = o.id
     JOIN checkout_attempts a ON a.order_id = o.id WHERE o.id = 7
   `).get(), {
-    status: "delivered", delivered_at: "2026-11-10", billing_address: "Old home", unit_cost_cents: null,
+    status: "delivered", delivered_at: "2026-11-10", billing_address: "Old home", unit_cost_cents: 6499,
     amount_cents: 250, recipient: "buyer@example.test", idempotency_key: "previous-key"
   });
 });

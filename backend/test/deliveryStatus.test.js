@@ -1,4 +1,4 @@
-// Delivery transitions and their relationship to the order schema.
+// Unit tests for the delivery status rule (S3-23). Only the last test opens a database.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDatabase } from "../src/db.js";
@@ -35,10 +35,14 @@ test("unknown target statuses are refused, including near misses", () => {
   }
 });
 
-test("cancellation is outside the delivery sequence", () => {
-  assert.equal(transitionProblem("cancelled", "in-transit"), "unknown_current_status");
-  assert.equal(transitionProblem("processing", "cancelled"), "unknown_status");
+test("an order in an unexpected stored status cannot be moved", () => {
+  assert.equal(transitionProblem("lost", "in-transit"), "unknown_current_status");
+});
+
+test("a cancelled order never moves again, and a delivery can never be set to cancelled", () => {
+  for (const to of DELIVERY_STATUSES) assert.equal(transitionProblem("cancelled", to), "order_cancelled");
   assert.equal(nextStatus("cancelled"), null);
+  assert.equal(transitionProblem("processing", "cancelled"), "unknown_status");
 });
 
 test("nextStatus walks the chain and stops after delivered", () => {
@@ -51,14 +55,15 @@ test("nextStatus walks the chain and stops after delivered", () => {
 test("each reached status has its own timestamp column", () => {
   assert.equal(timestampColumnFor("in-transit"), "in_transit_at");
   assert.equal(timestampColumnFor("delivered"), "delivered_at");
+  assert.equal(timestampColumnFor("cancelled"), "cancelled_at");
   assert.equal(timestampColumnFor("processing"), null);
 });
 
-test("the status list is frozen and matches the migrated database CHECK constraint", (t) => {
+test("the status list is frozen and matches the database CHECK constraint", () => {
   assert.ok(Object.isFrozen(ORDER_STATUSES));
   const db = createDatabase(":memory:");
-  t.after(() => db.close());
-  const schema = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'orders'").get().sql;
-  const check = schema.match(/status IN \(([^)]*)\)/)[1];
+  const { sql } = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'orders'").get();
+  db.close();
+  const check = sql.match(/\bstatus"? IN \(([^)]*)\)/)[1];
   assert.deepEqual(check.split(",").map((value) => value.trim().replace(/'/g, "")), [...ORDER_STATUSES]);
 });
