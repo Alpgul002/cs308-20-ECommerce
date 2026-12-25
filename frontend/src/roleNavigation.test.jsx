@@ -34,7 +34,7 @@ afterEach(async () => {
 it.each([
   [null, null, null],
   ["customer", "Customer", null],
-  ["product_manager", "Product manager", "Inventory"],
+  ["product_manager", "Product manager", null],
   ["sales_manager", "Sales manager", "Sales dashboard"],
   ["support_agent", "Support agent", "Support dashboard"],
   ["unknown", null, null]
@@ -44,6 +44,7 @@ it.each([
   expect(host.querySelector(".role-nav")?.getAttribute("aria-label") ?? null).toBe(label);
   expect(button(role ? "My profile" : "Sign in")).toBeDefined();
   expect(Boolean(button("Manage deliveries"))).toBe(role === "product_manager");
+  expect(Boolean(button("Inventory"))).toBe(role === "product_manager");
   expect(Boolean(button("Moderate comments"))).toBe(role === "product_manager");
   expect(Boolean(button("My orders"))).toBe(role === "customer");
   expect(host.querySelector(".role-planned")?.textContent ?? null).toBe(planned && planned + " · Coming soon");
