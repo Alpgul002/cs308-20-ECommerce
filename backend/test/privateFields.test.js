@@ -49,7 +49,7 @@ test("registration and checkout encrypt every stored copy but the buyer can read
 test("v18 migration replaces old tax IDs and addresses on disk. Missing or wrong production keys fail closed", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "orbit-pii-"));
   const file = join(dir, "old.sqlite");
-  const env = { FIELD_ENCRYPTION_KEY: process.env.FIELD_ENCRYPTION_KEY, NODE_ENV: process.env.NODE_ENV };
+  const env = { DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY, NODE_ENV: process.env.NODE_ENV };
   t.after(() => {
     for (const [name, value] of Object.entries(env)) {
       if (value === undefined) delete process.env[name];
@@ -69,19 +69,20 @@ test("v18 migration replaces old tax IDs and addresses on disk. Missing or wrong
   `);
   old.close();
   process.env.NODE_ENV = "production";
-  delete process.env.FIELD_ENCRYPTION_KEY;
-  assert.throws(() => createDatabase(file), /FIELD_ENCRYPTION_KEY/);
-  process.env.FIELD_ENCRYPTION_KEY = "malformed";
+  delete process.env.DATA_ENCRYPTION_KEY;
+  assert.throws(() => createDatabase(file), /DATA_ENCRYPTION_KEY/);
+  process.env.DATA_ENCRYPTION_KEY = "malformed";
   assert.throws(() => createDatabase(file), /32 random bytes/);
   const key = randomBytes(32).toString("base64");
-  process.env.FIELD_ENCRYPTION_KEY = key;
+  process.env.DATA_ENCRYPTION_KEY = key;
   createDatabase(file).close();
-  process.env.FIELD_ENCRYPTION_KEY = randomBytes(32).toString("base64");
-  assert.throws(() => createDatabase(file), /original FIELD_ENCRYPTION_KEY/);
-  process.env.FIELD_ENCRYPTION_KEY = key;
+  process.env.DATA_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  assert.throws(() => createDatabase(file), /original DATA_ENCRYPTION_KEY/);
+  process.env.DATA_ENCRYPTION_KEY = key;
   const db = createDatabase(file);
   const row = db.prepare("SELECT * FROM orders").get();
-  assert.equal(reveal(db, "billing_tax_id", row.billing_tax_id), "11022233344");
+  assert.equal(row.billing_tax_id, null);
+  assert.equal(reveal(db, "billing_tax_id_encrypted", row.billing_tax_id_encrypted), "11022233344");
   assert.equal(reveal(db, "delivery_address", row.delivery_address), "Legacy road 93");
   assert.deepEqual(db.pragma("foreign_key_check"), []);
   db.close();
