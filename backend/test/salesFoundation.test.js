@@ -195,6 +195,8 @@ test("a product has one active discount of 1 to 99 percent", (t) => {
 
 test("a return belongs to a bought product, is open once, and records who decided", (t) => {
   const { db, staff, order } = shopWithOrder(t);
+  db.prepare("UPDATE orders SET status = 'delivered' WHERE id = ?").run(order);
+  db.prepare("INSERT INTO payments (order_id, amount_cents, status) VALUES (?, 25998, 'completed')").run(order);
   const ask = db.prepare("INSERT INTO return_requests (order_id, product_id, quantity) VALUES (?, ?, 1)");
   assert.throws(() => ask.run(order, "p-102"), /FOREIGN KEY/);
   const { lastInsertRowid: id } = ask.run(order, "p-101");

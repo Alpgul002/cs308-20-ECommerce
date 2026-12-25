@@ -1,7 +1,5 @@
 // Migration 16: tables for the Sprint 4 and 5 features (PDF items 11, 13, 14 and 16).
-// The rules a single row can show are CHECKs and unique indexes here. The rules that need
-// other rows (30-day window, quantity bought) belong to the services that will write them;
-// docs/ARCHITECTURE.md lists both.
+// Migration 17 adds cross-row checks in commerceGuards.js. See docs/ARCHITECTURE.md.
 export function createSalesAndSupportTables(db) {
   db.exec(`
     CREATE TABLE wishlist_items (

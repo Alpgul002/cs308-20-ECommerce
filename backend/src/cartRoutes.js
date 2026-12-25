@@ -2,16 +2,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { Router } from "express";
 import { getProduct, isValidCartInput } from "./catalog.js";
 import { HttpError } from "./errors.js";
-
+import { GUEST_CART_TTL_MS, purgeExpiredGuestCarts } from "./guestCarts.js";
 import { GUEST_CART_COOKIE } from "./middleware.js";
-// The guest cookie lives this long and is never renewed, so an older guest cart is unreachable.
-const GUEST_CART_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 
 function guestCart(db, req) {
   const token = req.cookies?.[GUEST_CART_COOKIE];
   if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return null;
-  return db.prepare("SELECT id FROM carts WHERE guest_hash = ?").get(hash(token));
+  return db.prepare("SELECT id FROM carts WHERE guest_hash = ? AND expires_at > ?")
+    .get(hash(token), Date.now());
 }
 
 function accountCart(db, userId) {
@@ -101,7 +100,8 @@ export function mergeGuestCart(db, req, userId) {
     if (account) {
       db.prepare("DELETE FROM carts WHERE id = ?").run(guest.id);
     } else {
-      db.prepare("UPDATE carts SET user_id = ?, guest_hash = NULL, expires_at = NULL WHERE id = ?").run(userId, guest.id);
+      db.prepare("UPDATE carts SET user_id = ?, guest_hash = NULL, expires_at = NULL WHERE id = ?")
+        .run(userId, guest.id);
     }
     return adjustments;
   }).immediate();
@@ -109,28 +109,35 @@ export function mergeGuestCart(db, req, userId) {
 
 export function createCartRouter(db, cookieSecure) {
   const router = Router();
-  const cookieOptions = { httpOnly: true, sameSite: "lax", secure: cookieSecure, path: "/", maxAge: GUEST_CART_TTL_MS };
+  const cookieOptions = { httpOnly: true, sameSite: "lax", secure: cookieSecure, path: "/" };
   const findCart = (req) => req.user ? accountCart(db, req.user.id) : guestCart(db, req);
 
-  function mutate(req, res, update) {
+  function mutate(req, res, update, { create = true } = {}) {
     let token;
     const items = db.transaction(() => {
       let cart = findCart(req);
+      if (!cart && !create) return [];
       if (!cart && req.user) cart = createAccountCart(db, req.user.id);
       if (!cart) {
         const now = Date.now();
-        // Cleaning up when a guest cart is created means the table cannot grow without being cleaned.
-        db.prepare("DELETE FROM carts WHERE expires_at <= ?").run(now);
+        purgeExpiredGuestCarts(db, now);
         token = randomBytes(32).toString("hex");
-        cart = {
-          id: db.prepare("INSERT INTO carts (guest_hash, expires_at) VALUES (?, ?)")
-            .run(hash(token), now + GUEST_CART_TTL_MS).lastInsertRowid
-        };
+        const result = db.prepare("INSERT INTO carts (guest_hash, expires_at) VALUES (?, ?)")
+          .run(hash(token), now + GUEST_CART_TTL_MS);
+        cart = { id: result.lastInsertRowid };
       }
       update(cart);
-      return cartItems(db, cart);
+      const remaining = cartItems(db, cart);
+      if (!req.user && remaining.length === 0) {
+        db.prepare("DELETE FROM carts WHERE id = ? AND guest_hash IS NOT NULL").run(cart.id);
+      }
+      return remaining;
     }).immediate();
-    if (token) res.cookie(GUEST_CART_COOKIE, token, cookieOptions);
+    if (token && items.length) {
+      res.cookie(GUEST_CART_COOKIE, token, { ...cookieOptions, maxAge: GUEST_CART_TTL_MS });
+    } else if (!req.user && !items.length && req.cookies?.[GUEST_CART_COOKIE]) {
+      res.clearCookie(GUEST_CART_COOKIE, cookieOptions);
+    }
     res.json({ items });
   }
 
@@ -151,11 +158,13 @@ export function createCartRouter(db, cookieSecure) {
     next();
   });
 
-  router.get("/", (req, res) => res.json({ items: cartItems(db, findCart(req)) }));
+  // A deleted cart ID can be reused. Read the owner and lines in one snapshot.
+  const readItems = db.transaction((req) => cartItems(db, findCart(req)));
+  router.get("/", (req, res) => res.json({ items: readItems(req) }));
 
   router.post("/import", (req, res) => {
     if (!isValidCartInput(req.body?.items)) throw new HttpError(400, "Invalid cart items.");
-    mutate(req, res, (cart) => importItems(db, cart, req.body.items));
+    mutate(req, res, (cart) => importItems(db, cart, req.body.items), { create: req.body.items.length > 0 });
   });
 
   router.put("/items/:productId", (req, res) => {
@@ -196,10 +205,9 @@ export function createCartRouter(db, cookieSecure) {
   });
 
   router.delete("/items/:productId", (req, res) => {
-    const cart = findCart(req);
-    if (!cart) return res.json({ items: [] });
-    db.prepare("DELETE FROM cart_items WHERE cart_id = ? AND product_id = ?").run(cart.id, req.params.productId);
-    res.json({ items: cartItems(db, cart) });
+    mutate(req, res, (cart) => {
+      db.prepare("DELETE FROM cart_items WHERE cart_id = ? AND product_id = ?").run(cart.id, req.params.productId);
+    }, { create: false });
   });
 
   return router;

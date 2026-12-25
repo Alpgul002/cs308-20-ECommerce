@@ -2,8 +2,8 @@
 // from the orders. Equal sales fall back to the average rating, then to the shop's own launch
 // order (the products.popularity column), which arranges a store that has not sold anything yet.
 const UNITS_SOLD = `(
-  SELECT COALESCE(SUM(i.quantity), 0) FROM order_items i
-  WHERE i.product_id = p.id
+  SELECT COALESCE(SUM(i.quantity), 0) FROM order_items i JOIN orders o ON o.id = i.order_id
+  WHERE i.product_id = p.id AND o.status <> 'cancelled'
     AND EXISTS (SELECT 1 FROM payments pay WHERE pay.order_id = i.order_id AND pay.status = 'completed')
 )`;
 const AVERAGE_RATING = "(SELECT COALESCE(AVG(value), 0) FROM product_ratings WHERE product_id = p.id)";

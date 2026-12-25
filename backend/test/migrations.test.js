@@ -61,6 +61,39 @@ test("database from before migrations upgrades without losing edited data", () =
   db.close();
 }));
 
+test("v13 purchases keep order, invoice, payment, retry data and their one-time cost backfill", (t) => {
+  const db = new Database(":memory:");
+  t.after(() => db.close());
+  db.pragma("foreign_keys = ON");
+  runMigrations(db, migrations.filter(({ version }) => version <= 13));
+  db.exec(`
+    INSERT INTO users (id, name, email, password_hash, home_address, tax_id)
+      VALUES (1, 'Buyer', 'buyer@example.test', 'h', 'Old home', '1234567890');
+    INSERT INTO orders (id, user_id, status, billing_address, total_cents, delivered_at)
+      VALUES (7, 1, 'delivered', 'Old home', 250, '2026-11-10');
+    INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, quantity)
+      VALUES (7, 'p-101', 'Headphones', 125, 2);
+    INSERT INTO payments (order_id, amount_cents, status) VALUES (7, 250, 'completed');
+    INSERT INTO invoice_email_jobs (order_id, recipient) VALUES (7, 'buyer@example.test');
+    INSERT INTO checkout_attempts (user_id, idempotency_key, outcome, order_id)
+      VALUES (1, 'previous-key', 'approved', 7);
+  `);
+  runMigrations(db);
+  db.exec("UPDATE products SET cost_cents = 7777 WHERE id = 'p-101'");
+  runMigrations(db);
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  assert.deepEqual(db.prepare(`
+    SELECT o.status, o.delivered_at, o.billing_address, i.unit_cost_cents, p.amount_cents,
+           j.recipient, a.idempotency_key
+    FROM orders o JOIN order_items i ON i.order_id = o.id
+    JOIN payments p ON p.order_id = o.id JOIN invoice_email_jobs j ON j.order_id = o.id
+    JOIN checkout_attempts a ON a.order_id = o.id WHERE o.id = 7
+  `).get(), {
+    status: "delivered", delivered_at: "2026-11-10", billing_address: "Old home", unit_cost_cents: 6499,
+    amount_cents: 250, recipient: "buyer@example.test", idempotency_key: "previous-key"
+  });
+});
+
 test("reopening an existing database does not reset edited inventory", () => withTempFile((file) => {
   const first = createDatabase(file);
   first.prepare("UPDATE products SET stock = 1 WHERE id = 'p-101'").run();

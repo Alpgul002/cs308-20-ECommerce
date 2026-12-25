@@ -1,5 +1,6 @@
 import { addProductRatings } from "./feedback.js";
 import { createAddressTable } from "./addresses.js";
+import { addCommerceGuards } from "./commerceGuards.js";
 import { addInvoiceEmailJobs } from "./invoiceEmailJobs.js";
 import { addReviewModeration, addReviewRevision } from "./reviewSchema.js";
 import { seedCatalog } from "./seed.js";
@@ -126,7 +127,8 @@ export const migrations = [
     }
   },
   { version: 15, name: "guest-cart-expiry", up: addGuestCartExpiry },
-  { version: 16, name: "wishlist-discounts-returns-and-support", up: createSalesAndSupportTables }
+  { version: 16, name: "wishlist-discounts-returns-and-support", up: createSalesAndSupportTables },
+  { version: 17, name: "order-return-and-chat-guards", up: addCommerceGuards }
 ];
 
 export function runMigrations(db, list = migrations) {

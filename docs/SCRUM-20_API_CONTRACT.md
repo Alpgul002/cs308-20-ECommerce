@@ -84,7 +84,7 @@ Each address has an `id` and a server-formatted `deliveryAddress`. Editing or re
 
 ## 3. Server cart and quote — IMPLEMENTED
 
-Cart routes work for guests and authenticated users; authenticated users use their own account cart. All successful cart mutations return the complete current `{ items }`, with no price fields.
+Cart routes work for guests and authenticated users. Guests can use their cart for 30 days from creation. Removing the last line clears the guest cookie and cart. An expired token cannot load or merge a cart. Account carts have no guest expiry. All successful mutations return the complete current `{ items }`, with no price fields.
 
 | Method and path | Request | Success | Expected failures |
 | --- | --- | --- | --- |
