@@ -44,6 +44,8 @@ function shutdown() {
     db.close();
     process.exit(0);
   });
+  // Open chat streams never end by themselves and would keep the server from closing.
+  setTimeout(() => server.closeAllConnections(), 1000).unref();
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

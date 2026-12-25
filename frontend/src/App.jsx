@@ -13,6 +13,9 @@ import RegistrationPage from "./RegistrationPage.jsx";
 import CommentModerationPage from "./CommentModerationPage.jsx";
 import DeliveryManagementPage from "./DeliveryManagementPage.jsx";
 import InventoryPage from "./InventoryPage.jsx";
+import PriceManagementPage from "./PriceManagementPage.jsx";
+import SupportChat from "./SupportChat.jsx";
+import SupportDashboardPage from "./SupportDashboardPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
 import OrderConfirmationPage, { confirmationDetails } from "./OrderConfirmationPage.jsx";
@@ -33,8 +36,11 @@ const workspaces = new Map([
       { id: "inventory", label: "Inventory", Screen: InventoryPage }
     ]
   }],
-  ["sales_manager", { title: "Sales manager", entries: [{ id: "sales", label: "Sales dashboard" }] }],
-  ["support_agent", { title: "Support agent", entries: [{ id: "support", label: "Support dashboard" }] }]
+  ["sales_manager", {
+    title: "Sales manager",
+    entries: [{ id: "prices", label: "Prices", Screen: PriceManagementPage }, { id: "sales", label: "Sales dashboard" }]
+  }],
+  ["support_agent", { title: "Support agent", entries: [{ id: "support", label: "Support dashboard", Screen: SupportDashboardPage }] }]
 ]);
 
 function workspaceScreen(role, page) {
@@ -235,7 +241,13 @@ function CartDrawer({
   );
 }
 
+// The support chat stays open while the shop changes screens around it.
 export default function App() {
+  const [user, setUser] = useState();
+  return <><Shop onAccount={setUser} /><SupportChat user={user} /></>;
+}
+
+function Shop({ onAccount }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -402,6 +414,9 @@ export default function App() {
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [cartOpen, details]);
+
+  // Until the first answer arrives the shop does not know whether someone is signed in.
+  useEffect(() => { if (user || !cartBusy) onAccount(user); }, [user, cartBusy]);
 
   const productsById = useMemo(() => Object.fromEntries(products.map((product) => [product.id, product])), [products]);
 
@@ -670,6 +685,7 @@ export default function App() {
         onLogout={handleLogout}
         onSignIn={recoverSession}
         focusOrders={profileOpen === "orders"}
+        onCatalogChange={() => setRetry((revision) => revision + 1)}
       />
     );
   }

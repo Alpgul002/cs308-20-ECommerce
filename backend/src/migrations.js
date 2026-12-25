@@ -9,6 +9,7 @@ import { addCheckoutColumns, addItemCost, addOrderCancellation } from "./orderSc
 import { addInvoiceDetails } from "./invoiceDetails.js";
 import { createSalesAndSupportTables } from "./salesAndSupportSchema.js";
 import { addGuestCartExpiry, createShopTables } from "./shopSchema.js";
+import { addSupportBot } from "./supportSchema.js";
 
 function reconcileInvoiceAndAddressSchema(db) {
   // The standalone address branch used v10 for its address table. Upgrade both
@@ -128,7 +129,8 @@ export const migrations = [
   },
   { version: 15, name: "guest-cart-expiry", up: addGuestCartExpiry },
   { version: 16, name: "wishlist-discounts-returns-and-support", up: createSalesAndSupportTables },
-  { version: 17, name: "order-return-and-chat-guards", up: addCommerceGuards }
+  { version: 17, name: "order-return-and-chat-guards", up: addCommerceGuards },
+  { version: 18, name: "support-bot", up: addSupportBot }
 ];
 
 export function runMigrations(db, list = migrations) {

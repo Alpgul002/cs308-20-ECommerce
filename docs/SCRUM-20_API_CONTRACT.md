@@ -212,12 +212,13 @@ Sources/credit: former SCRUM-13 role, planning S3-20/S3-21, `backend/src/checkou
 | GET `/orders/1/invoice.pdf` | Same as invoice JSON | PDF attachment named `INV-000001.pdf` | Same as invoice JSON; 409 inconsistent payment total |
 | GET `/orders/1/invoice/email` | Same as invoice JSON | `{ "delivery": { "status": "pending", "attempts": 0, "sentAt": null } }` | Same as invoice JSON; 404 if email was never queued |
 | GET `/account/payments` | Any authenticated user, own records only | `{ "payments": [paymentRecord] }` | 401 |
+| POST `/orders/1/cancel` | Customer, own order only, while `processing` | `{ "order": order }` with status `cancelled` and payment `refunded` | 401; staff 403; missing or foreign order 404; 409 `order_not_cancellable` with `currentStatus` |
 
 POST `/orders/1/invoice/email/retry` uses invoice access rules and returns 202 with the same
 `delivery` object. Only a failed job can be requeued. Other job states return 409. SMTP
 configuration and status semantics are in [S3_CHECKOUT_ORDERS_API.md](S3_CHECKOUT_ORDERS_API.md).
 
-`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`, `cancelled` (no route cancels an order yet); checkout creates `processing`. Product managers advance the status through the deliveries routes in section 8. The order also exposes nullable `inTransitAt` and `deliveredAt` timestamps.
+`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`, `cancelled`; checkout creates `processing`. Product managers advance the status through the deliveries routes in section 8. The order also exposes nullable `inTransitAt`, `deliveredAt` and `cancelledAt` timestamps.
 
 Invoice response example:
 
@@ -356,7 +357,45 @@ The record includes `deliveryId`, `orderId`, `customer` (ID, name and email), ad
 
 The two allowed steps are `processing → in-transit → delivered`. A 409 returns `code: "invalid_transition"`, `reason`, `currentStatus` and `allowedNext`. Cancelled orders are not in the list; moving one returns 409 with reason `order_cancelled`. A completed delivery has a null next status. The manager and the customer read the same order.
 
-## 9. Schema and review
+## 9. Support chat
+
+Customer routes work for guests and customers; staff get 403. A guest is identified by the HttpOnly `orbit_support` cookie, set with the first message. Every answer is `{ "chat": chat }`, where `chat` is null before the first message:
+
+```json
+{
+  "id": 5, "status": "active", "agentName": "Example Agent",
+  "messages": [{
+    "id": 9, "sender": "agent", "body": "", "createdAt": "2026-12-25T10:00:00.000Z",
+    "file": { "id": 3, "name": "guide.pdf", "mediaType": "application/pdf", "size": 20480 }
+  }]
+}
+```
+
+`status` is `bot`, `waiting`, `active` or `closed`; `sender` is `customer`, `bot` or `agent`; `file` is null for a text message.
+
+| Method and path | Input | Outcomes |
+| --- | --- | --- |
+| GET `/support/chat` | | 200. An ended chat is returned for one day |
+| POST `/support/chat/messages` | `{ "body": "1 to 2000 characters" }` | 201 with the bot's answer, 400, 429 (30 a minute) |
+| POST `/support/chat/files` | Raw file, `Content-Type: application/octet-stream`, URL-encoded `X-File-Name` | 201, 400 wrong type, 409 after 20 files, 413 over 10 MB, 429 (20 an hour) |
+| POST `/support/chat/close` | | 200, 404 no open chat |
+| GET `/support/chat/events` | | Event stream, 404 no chat |
+
+Agent routes require `support_agent`; guests get 401 and other roles 403.
+
+| Method and path | Outcomes |
+| --- | --- |
+| GET `/support/chats` | 200 `{ waiting, active }`: the queue, longest wait first, and the agent's own chats |
+| POST `/support/chats/5/claim` | 200 `{ chat }`, 409 when it is no longer waiting |
+| GET `/support/chats/5` | 200 `{ chat }`, 404 unless this agent claimed it |
+| POST `/support/chats/5/messages`, `/files`, `/close` | As above; 404 for another agent's chat, 409 after it ended |
+| GET `/support/events` | Event stream |
+
+For an open chat with a signed-in customer, the agent's `chat.customer` has `name`, `email`, `homeAddress`, `cart`, `wishlist` and the last 10 `orders`. It is null for guests and ended chats.
+
+GET `/support/files/3` returns the file to the customer or the agent of that chat, and 404 to anyone else. An event only says that something changed, so read the chat again after each one.
+
+## 10. Schema and review
 
 Migration 4 adds carts, orders, payments and reviews. Migration 5 adds checkout snapshots and idempotency. Migrations 6, 7, 8 and 9 add ratings, invoice email jobs, review moderation and delivery timestamps respectively. Migration 10 adds the invoice buyer/billing snapshot used by individual and corporate invoices (SCRUM-45). Recovery reads the existing attempts table.
 

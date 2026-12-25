@@ -49,17 +49,19 @@ Schema changes go through versioned migrations in `backend/src/migrations.js`.
 
 Migration 16 created these tables. Migration 17 adds checks for cancellations,
 return quantities and eligibility, and support message state. The API still
-needs to authorize the actors and handle the workflows below.
+needs to authorize the actors and handle the workflows below. The support tables
+are in use; see [Support chat](#support-chat).
 
 | Table | Enforced by the database | Left to the service |
 | --- | --- | --- |
 | `wishlist_items` | A product is on a customer's list once | |
 | `discounts` | 1–99 percent, one active discount per product | Set `products.price_cents` when it starts and restore `original_price_cents` when it ends. Refuse a price change through `PATCH /api/products/:id` while a discount is active |
 | `return_requests` | Paid and delivered purchase within 30 days, one open request per item, cumulative quantity limited to units purchased excluding rejected requests, decision history | Issue the refund using the original unit price and restock returned units |
-| `support_chats`, `support_messages`, `support_attachments` | One open chat per owner, agent messages require assignment, closed chats reject messages, files up to 10 MB | Authorize participants and validate file types. JSON bodies are limited to 32 KB, so uploads need their own route |
 
-Cancelling an order must, in one transaction, check that it is still `processing`, set `status`
-and `cancelled_at`, put the units back in stock and mark the payment `refunded`.
+Cancelling an order (`orderCancellation.js`) checks in one transaction that it is still
+`processing`, sets `status` and `cancelled_at`, puts the units back in stock, marks the payment
+`refunded` and drops an invoice email that has not been sent. If the product manager ships the
+order at the same moment, one of the two succeeds and the other gets a 409.
 The database allows cancellation only from `processing` and prevents reopening.
 Cancelled orders stay in history and are excluded from delivery, units sold and feedback eligibility.
 
@@ -72,6 +74,23 @@ demo *model identifiers*, not one serial per physical unit.
 
 `POST /api/cart/validate` checks product IDs, unique line items, integer quantities
 (1–20), prices, and stock. It DOES NOT reserve stock, process cards, or place orders.
+
+### Support chat
+
+Migration 18 added the bot to the support tables. A chat moves `bot → waiting → active → closed`.
+
+- **Bot** (`supportBot.js`): fixed rules over the shop's own data, with no outside service. It
+  answers only while the chat is in `bot`. The first matching rule wins. A signed-in customer
+  only gets answers about their own orders.
+- **Who can read a chat:** its owner (the account, or the guest whose cookie hash it stores) and
+  the agent who claimed it. An agent sees customer details only while the chat is open.
+- **Signing in** moves the guest's chat to the account inside the sign-in transaction. If the
+  account already has an open chat, the one that got further stays open.
+- **Live updates:** Server-Sent Events that only say "changed"; the page then reads the chat
+  through the normal routes. The events live in the API process, so several API processes would
+  need a shared channel.
+- **Files:** stored in SQLite, up to 10 MB each and 20 per chat. The type comes from the file's
+  first bytes, never from its name. PDFs are always downloaded.
 
 ## Authentication and authorization
 
@@ -121,7 +140,5 @@ writes must stay transactional either way.
 
 ## Known omissions and demo scope
 
-The current increment supports a starter subset of requirements **1, 2, 6, 7, 9**,
-the guest-cart portions of **4**, the login backend and connected login/profile UI,
-and product add/remove from **12**. No actual order/delivery tracking (#3) or
-payment/invoice (#4) exists yet.
+Not built yet: wish lists, discounts and reports (**11**), and returns of delivered items (**14**).
+Payment uses a mock bank, so a refund only changes the payment's status.

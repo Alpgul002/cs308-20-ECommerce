@@ -76,15 +76,14 @@ See [SCRUM-13 team notes](docs/SCRUM-13_TEAM_NOTES.md).
 - Check cart price and current inventory using the backend (no stock reservation).
 - Responsive frontend, working API, separate tests and documented architecture.
 - Backend for registration, login, logout and role checks with hashed passwords and server-side sessions.
-- Backend for product managers to add and remove products.
+- Product managers add, edit and remove products and change stock on the Inventory screen. Sales managers set prices on the Prices screen.
+- Customers can cancel an order while it is processing. The units return to stock and the payment is marked refunded. A shipped order cannot be cancelled.
+- Live support chat on every page for guests and customers, with PDF, image and video files. A rule-based bot answers first and passes the customer to an agent, who sees the customer's profile, bag, wish list and orders.
 
 ## Important: not built yet
 
-The checkout, order-history, star-rating and review moderation screens, delivery status
-updates, wish lists, returns/refunds,
-sales/product manager dashboards, and live support chat are **not yet implemented**.
-The interface explicitly says checkout is unavailable; the backend API is implemented
-but has not yet been connected to a checkout screen.
+Wish lists, discounts, returns of delivered items, and the sales manager's invoice list and
+revenue reports are **not yet implemented**. Their database tables exist.
 Implement and test these against the requirement list before the progress/final demos.
 
 The progress demo specifically expects features **1, 3, 4, 5, 7, 9**.
@@ -119,10 +118,13 @@ See [Architecture](docs/ARCHITECTURE.md), [Sprint Backlog](docs/SPRINT_BACKLOG.m
 | POST | `/api/checkout` | Pay for the account cart with the mock bank (customer, `Idempotency-Key` header) |
 | GET | `/api/orders` | Signed-in customer's order history |
 | GET | `/api/orders/:id` | One order (owner, product or sales manager) |
+| POST | `/api/orders/:id/cancel` | Cancel your own order while it is processing |
 | GET | `/api/orders/:id/invoice` | Invoice data for one paid order |
 | GET | `/api/orders/:id/invoice.pdf` | Download the PDF invoice for a paid order |
 | GET | `/api/orders/:id/invoice/email` | Read invoice email status |
 | POST | `/api/orders/:id/invoice/email/retry` | Queue another attempt for a failed email |
+| GET / POST | `/api/support/chat...` | Your own support chat: read, send text or a file, end it, live updates |
+| GET / POST | `/api/support/chats...` | Queue, claim, answer and end chats (support agent) |
 
 Checkout and order details: [docs/S3_CHECKOUT_ORDERS_API.md](docs/S3_CHECKOUT_ORDERS_API.md).
 

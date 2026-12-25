@@ -2,6 +2,7 @@ import { ROLES, getSessionUser } from "./auth.js";
 
 export const SESSION_COOKIE = "orbit_session";
 export const GUEST_CART_COOKIE = "orbit_guest_cart";
+export const SUPPORT_COOKIE = "orbit_support";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -34,11 +35,11 @@ export function requireRole(...roles) {
 }
 
 // CSRF defence in depth, on top of the SameSite=Lax cookie: a state-changing request that
-// carries a session cookie must come from one of our own origins. This also protects persisted guest carts.
+// carries a session cookie must come from one of our own origins. This also protects guest carts and guest support chats.
 export function rejectForeignOrigins(allowedOrigins) {
   return (req, res, next) => {
     const origin = req.get("origin");
-    const hasProtectedCookie = Boolean(req.cookies?.[SESSION_COOKIE] || req.cookies?.[GUEST_CART_COOKIE]);
+    const hasProtectedCookie = [SESSION_COOKIE, GUEST_CART_COOKIE, SUPPORT_COOKIE].some((name) => req.cookies?.[name]);
     if (SAFE_METHODS.has(req.method) || !hasProtectedCookie || !origin || allowedOrigins.includes(origin)) return next();
     res.status(403).json({ error: "Request blocked: unknown origin." });
   };

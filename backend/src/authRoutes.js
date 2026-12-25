@@ -1,14 +1,18 @@
 import { Router } from "express";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import {
-  authenticate, createSession, deleteSession, normalizeEmail, purgeExpiredSessions,
+  ROLES, authenticate, createSession, deleteSession, normalizeEmail, purgeExpiredSessions,
   registerCustomer, validateLogin, validateRegistration
 } from "./auth.js";
 import { HttpError } from "./errors.js";
 import { mergeGuestCart } from "./cartRoutes.js";
-import { GUEST_CART_COOKIE, SESSION_COOKIE, requireAuth } from "./middleware.js";
+import { GUEST_CART_COOKIE, SESSION_COOKIE, SUPPORT_COOKIE, requireAuth } from "./middleware.js";
+import { adoptGuestChat } from "./support.js";
+import { guestChatHash } from "./supportRoutes.js";
 
-export function createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit }) {
+export function createAuthRouter(db, {
+  bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit, supportEvents
+}) {
   const router = Router();
   const cookieOptions = { httpOnly: true, sameSite: "lax", secure: cookieSecure, path: "/" };
 
@@ -44,15 +48,20 @@ export function createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, l
 
   // A new token on every sign-in, and the old one is revoked, so a token planted
   // before login (session fixation) is never upgraded to a signed-in session.
-  function startSession(req, res, userId) {
+  function startSession(req, res, { id: userId, role }) {
     const previous = req.cookies?.[SESSION_COOKIE];
-    const { token, expiresAt, adjustments } = db.transaction(() => {
+    const guestChat = role === ROLES.CUSTOMER ? guestChatHash(req) : null;
+    const { token, expiresAt, adjustments, chats } = db.transaction(() => {
       if (typeof previous === "string") deleteSession(db, previous);
       purgeExpiredSessions(db);
       const adjustments = mergeGuestCart(db, req, userId);
-      return { ...createSession(db, userId), adjustments };
+      const chats = guestChat ? adoptGuestChat(db, guestChat, userId) : [];
+      return { ...createSession(db, userId), adjustments, chats };
     }).immediate();
     if (req.cookies?.[GUEST_CART_COOKIE]) res.clearCookie(GUEST_CART_COOKIE, cookieOptions);
+    if (guestChat) res.clearCookie(SUPPORT_COOKIE, cookieOptions);
+    for (const id of chats) supportEvents.emit(`chat:${id}`);
+    if (chats.length) supportEvents.emit("agents");
     res.cookie(SESSION_COOKIE, token, { ...cookieOptions, expires: new Date(expiresAt) });
     return adjustments;
   }
@@ -65,7 +74,7 @@ export function createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, l
   router.post("/register", registerLimiter, async (req, res) => {
     const input = validateRegistration(req.body);
     const user = await registerCustomer(db, input, { rounds: bcryptRounds });
-    const cartAdjustments = startSession(req, res, user.id);
+    const cartAdjustments = startSession(req, res, user);
     res.status(201).json({ user, cartAdjustments });
   });
 
@@ -74,7 +83,7 @@ export function createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, l
     const user = await authenticate(db, credentials, { rounds: bcryptRounds });
     // One message for both cases, so the response does not reveal which emails are registered.
     if (!user) throw new HttpError(401, "Invalid email or password.");
-    const cartAdjustments = startSession(req, res, user.id);
+    const cartAdjustments = startSession(req, res, user);
     res.json({ user, cartAdjustments });
   });
 
