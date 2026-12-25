@@ -630,7 +630,8 @@ export default function App() {
   }
   const WorkspaceScreen = workspaceScreen(user?.role, managerPage);
   if (WorkspaceScreen) {
-    return <WorkspaceScreen key={user.id} onBack={() => setManagerPage(null)} onSignIn={recoverSession} />;
+    return <WorkspaceScreen key={user.id} onBack={() => setManagerPage(null)} onSignIn={recoverSession}
+      onCatalogChange={() => setRetry((revision) => revision + 1)} />;
   }
   if (profileOpen && user) {
     return (
