@@ -8,11 +8,15 @@ import { DEFAULT_FILTERS, productQuery, useRemote, useStoreLocation } from "./st
 import ProductArt from "./ProductArt.jsx";
 import ConnectedProductPage from "./ConnectedProductPage.jsx";
 import Scrum12Scope from "./Scrum12Scope.jsx";
+import { AccountLinkPage, readAccountLink } from "./AccountSecurity.jsx";
 import LoginPage from "./LoginPage.jsx";
 import RegistrationPage from "./RegistrationPage.jsx";
 import CommentModerationPage from "./CommentModerationPage.jsx";
 import DeliveryManagementPage from "./DeliveryManagementPage.jsx";
 import InventoryPage from "./InventoryPage.jsx";
+import PriceManagementPage from "./PriceManagementPage.jsx";
+import SupportChat from "./SupportChat.jsx";
+import SupportDashboardPage from "./SupportDashboardPage.jsx";
 import ProfilePage from "./ProfilePage.jsx";
 import CheckoutPage from "./CheckoutPage.jsx";
 import OrderConfirmationPage, { confirmationDetails } from "./OrderConfirmationPage.jsx";
@@ -33,8 +37,11 @@ const workspaces = new Map([
       { id: "inventory", label: "Inventory", Screen: InventoryPage }
     ]
   }],
-  ["sales_manager", { title: "Sales manager", entries: [{ id: "sales", label: "Sales dashboard" }] }],
-  ["support_agent", { title: "Support agent", entries: [{ id: "support", label: "Support dashboard" }] }]
+  ["sales_manager", {
+    title: "Sales manager",
+    entries: [{ id: "prices", label: "Prices", Screen: PriceManagementPage }, { id: "sales", label: "Sales dashboard" }]
+  }],
+  ["support_agent", { title: "Support agent", entries: [{ id: "support", label: "Support dashboard", Screen: SupportDashboardPage }] }]
 ]);
 
 function workspaceScreen(role, page) {
@@ -235,7 +242,33 @@ function CartDrawer({
   );
 }
 
+// Handle account links before mounting the catalog, cart and chat.
 export default function App() {
+  const [link, setLink] = useState(readAccountLink);
+  const [signIn, setSignIn] = useState(false);
+  useEffect(() => {
+    if (link) window.history.replaceState(window.history.state, "", location.pathname + location.search);
+    const readLink = () => {
+      const next = readAccountLink();
+      if (next) setLink(next);
+    };
+    window.addEventListener("hashchange", readLink);
+    return () => window.removeEventListener("hashchange", readLink);
+  }, [link]);
+  if (link) return <AccountLinkPage key={link.token} {...link} onBack={() => {
+    setSignIn(link.action === "reset-password");
+    setLink(null);
+  }} />;
+  return <Store startSignIn={signIn} />;
+}
+
+// The support chat stays open while the shop changes screens around it.
+function Store({ startSignIn }) {
+  const [user, setUser] = useState();
+  return <><Shop onAccount={setUser} startSignIn={startSignIn} /><SupportChat user={user} /></>;
+}
+
+function Shop({ onAccount, startSignIn }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -256,7 +289,8 @@ export default function App() {
     [...current.filter((item) => item.id !== product.id), product]), []);
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [authScreen, setAuthScreen] = useState(null);
+  const [authScreen, setAuthScreen] = useState(startSignIn ? "sign-in" : null);
+  const [passwordChanged, setPasswordChanged] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [managerPage, setManagerPage] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -325,7 +359,11 @@ export default function App() {
     async function checkSession() {
       try {
         const { user: current } = await fetchJson("/api/auth/me");
-        if (!active || (current.id === user.id && current.role === user.role)) return;
+        if (!active) return;
+        if (current.id === user.id && current.role === user.role) {
+          if (current.emailVerified !== user.emailVerified) setUser(current);
+          return;
+        }
         setManagerPage(null);
         setProfileOpen(false);
         setCheckoutOpen(false);
@@ -402,6 +440,9 @@ export default function App() {
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [cartOpen, details]);
+
+  // Until the first answer arrives the shop does not know whether someone is signed in.
+  useEffect(() => { if (user || !cartBusy) onAccount(user); }, [user, cartBusy]);
 
   const productsById = useMemo(() => Object.fromEntries(products.map((product) => [product.id, product])), [products]);
 
@@ -506,6 +547,7 @@ export default function App() {
   }
 
   function cancelAuthentication() {
+    setPasswordChanged(false);
     if (resumeCheckout.current) setCartOpen(true);
     resumeCheckout.current = false;
     if (profileOpen || managerPage) {
@@ -532,6 +574,7 @@ export default function App() {
   async function finishAuthentication({ user: signedInUser, cartAdjustments = [] }, registration = false) {
     setCartAdjustments(cartAdjustments);
     setUser(signedInUser);
+    setPasswordChanged(false);
     if (!workspaceScreen(signedInUser.role, managerPage)) setManagerPage(null);
     if (registration) {
       setProfileOpen(false);
@@ -576,6 +619,7 @@ export default function App() {
   if (authScreen === "sign-in") {
     return (
       <LoginPage
+        passwordChanged={passwordChanged}
         onBack={cancelAuthentication}
         onCreateAccount={() => setAuthScreen("register")}
         onSubmit={async ({ email, password }) => {
@@ -665,11 +709,13 @@ export default function App() {
   if (profileOpen && user) {
     return (
       <ProfilePage
+        onChanged={() => { setPasswordChanged(true); setProfileOpen(false); recoverSession(); }}
         user={user}
         onBack={() => setProfileOpen(false)}
         onLogout={handleLogout}
         onSignIn={recoverSession}
         focusOrders={profileOpen === "orders"}
+        onCatalogChange={() => setRetry((revision) => revision + 1)}
       />
     );
   }

@@ -1,3 +1,4 @@
+import { AccountLinkPage } from "./AccountSecurity.jsx";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -9,7 +10,8 @@ import {
   ShieldCheck
 } from "lucide-react";
 
-export default function LoginPage({ onBack, onSubmit, onCreateAccount }) {
+export default function LoginPage({ onBack, onSubmit, onCreateAccount, passwordChanged }) {
+  const [forgot, setForgot] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -51,6 +53,8 @@ export default function LoginPage({ onBack, onSubmit, onCreateAccount }) {
     }
   }
 
+  if (forgot) return <AccountLinkPage action="forgot-password" email={email} onBack={() => setForgot(false)} />;
+
   return (
     <main className="login-page">
       <div className="page-container">
@@ -82,6 +86,7 @@ export default function LoginPage({ onBack, onSubmit, onCreateAccount }) {
             <p className="eyebrow">ACCOUNT SIGN-IN</p>
             <h2>Sign in to your account</h2>
 
+            {passwordChanged && <p className="security-notice" role="status">Password changed. Sign in again with your new password.</p>}
             <form className="login-form" onSubmit={handleSubmit} noValidate>
               <label>
                 Email address
@@ -133,6 +138,10 @@ export default function LoginPage({ onBack, onSubmit, onCreateAccount }) {
                 )}
               </label>
 
+              <button type="button" className="security-link forgot-link" disabled={submitting}
+                onClick={() => { setPassword(""); setServerError(""); setErrors({}); setForgot(true); }}>
+                Forgot password?
+              </button>
               {serverError && <p className="login-error" role="alert">{serverError}</p>}
               <button type="submit" className="primary-button wide" disabled={submitting}>
                 <LogIn size={18} />

@@ -3,7 +3,7 @@ export async function fetchJson(url, options = {}) {
   const abort = () => controller.abort();
   options.signal?.addEventListener("abort", abort, { once: true });
   if (options.signal?.aborted) controller.abort();
-  const timeout = setTimeout(abort, 10000);
+  const timeout = setTimeout(abort, options.timeout ?? 10000);
   try {
     const response = await fetch(url, { credentials: "include", cache: "no-store", ...options, signal: controller.signal });
     const data = await response.json().catch(() => null);

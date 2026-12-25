@@ -10,6 +10,7 @@ export async function loadOrderHistory(signal) {
     totalCents,
     currency,
     hasInvoice: payment?.status === "completed",
+    refunded: payment?.status === "refunded",
     items: items.map(({ productId, name, quantity, lineTotalCents }) => ({
       productId, name, quantity, lineTotalCents
     }))

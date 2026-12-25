@@ -1,18 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { deliveryStatusLabel, loadOrderHistory } from "./orderHistory.js";
 
+import CancelOrderDialog from "./CancelOrderDialog.jsx";
 import InvoiceActions from "./InvoiceActions.jsx";
 
 const orderDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
-function OrderCard({ order, onSignIn }) {
+function OrderCard({ order, onSignIn, onChange }) {
   const money = new Intl.NumberFormat("en-US", { style: "currency", currency: order.currency });
+  const total = money.format(order.totalCents / 100);
+  const [cancelling, setCancelling] = useState(false);
+  const [problem, setProblem] = useState("");
+  const heading = useRef(null);
+  const cancelButton = useRef(null);
+
+  function finishCancelling({ status, problem = "" }) {
+    setCancelling(false);
+    setProblem(problem);
+    onChange(order.id, status);
+    heading.current.focus();
+  }
 
   return (
     <article className="order-history-card" aria-labelledby={`order-${order.id}`}>
       <header className="order-history-header">
         <div>
-          <h3 id={`order-${order.id}`}>Order #{order.id}</h3>
+          <h3 id={`order-${order.id}`} ref={heading} tabIndex={-1}>Order #{order.id}</h3>
           <time dateTime={order.createdAt}>{orderDate.format(new Date(order.createdAt))}</time>
         </div>
         <p className="order-delivery-status">Delivery status <strong>{deliveryStatusLabel(order.status)}</strong></p>
@@ -34,18 +47,39 @@ function OrderCard({ order, onSignIn }) {
         </div>
         <div>
           <dt>Order total</dt>
-          <dd><strong>{money.format(order.totalCents / 100)}</strong></dd>
+          <dd><strong>{total}</strong></dd>
         </div>
       </dl>
+      {problem && <p className="order-cancel-problem" role="alert">{problem}</p>}
+      {order.refunded && <p className="order-refunded" role="status">{total} was refunded to your card.</p>}
       {order.hasInvoice && <InvoiceActions orderId={order.id} onSignIn={onSignIn} />}
+      {order.status === "processing" && (
+        <button type="button" className="remove-product order-cancel" ref={cancelButton}
+          onClick={() => { setProblem(""); setCancelling(true); }}>Cancel order</button>
+      )}
+      {order.status === "in-transit" && !problem && (
+        <p className="order-shipped">This order has shipped, so it can no longer be cancelled.</p>
+      )}
+      {cancelling && <CancelOrderDialog order={order} total={total} onSignIn={onSignIn} onResult={finishCancelling}
+        onClose={() => { setCancelling(false); cancelButton.current?.focus(); }} />}
     </article>
   );
 }
 
-export default function OrderHistory({ onSignIn, focusOrders }) {
+export default function OrderHistory({ onSignIn, focusOrders, onCatalogChange }) {
   const [history, setHistory] = useState({ state: "loading" });
   const [retry, setRetry] = useState(0);
   const heading = useRef(null);
+
+  function changeStatus(id, status) {
+    const cancelled = status === "cancelled";
+    setHistory((current) => ({
+      ...current,
+      orders: current.orders.map((order) => order.id !== id ? order
+        : { ...order, status, ...(cancelled && { hasInvoice: false, refunded: true }) })
+    }));
+    if (cancelled) onCatalogChange?.();
+  }
 
   useEffect(() => { if (focusOrders) heading.current.focus(); }, [focusOrders]);
 
@@ -90,7 +124,7 @@ export default function OrderHistory({ onSignIn, focusOrders }) {
       {history.state === "loaded" && (history.orders.length === 0 ? (
         <p role="status">You haven’t placed any orders yet.</p>
       ) : (
-        history.orders.map((order) => <OrderCard key={order.id} order={order} onSignIn={onSignIn} />)
+        history.orders.map((order) => <OrderCard key={order.id} order={order} onSignIn={onSignIn} onChange={changeStatus} />)
       ))}
     </section>
   );

@@ -58,7 +58,7 @@ it.each(["customer", "sales_manager", "support_agent", "unknown"])("blocks remov
 
 it("identifies the selected row, focuses Cancel and restores the trigger without a request", async () => {
   await render();
-  const trigger = host.querySelectorAll("tbody button")[1];
+  const trigger = host.querySelectorAll("tbody .remove-product")[1];
   await act(async () => trigger.click());
   expect(host.querySelector("dialog").textContent).toContain("Watch (p-112)");
   expect(document.activeElement).toBe(button("Cancel"));

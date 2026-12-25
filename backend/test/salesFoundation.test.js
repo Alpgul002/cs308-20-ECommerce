@@ -1,5 +1,5 @@
 // Migrations 14 to 16: cancelled orders, the cost at the time of sale, guest cart expiry, and the
-// tables for wishlists, discounts, returns and support chat.
+// tables for wishlists, discounts and returns. The chat tables are tested in support.test.js.
 import test from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
@@ -171,7 +171,7 @@ test("a guest cart that becomes an account cart no longer expires", async (t) =>
   assert.deepEqual(db.prepare("SELECT user_id IS NOT NULL AS owned, expires_at FROM carts").raw().all(), [[1, null]]);
 });
 
-// ---- Wishlist, discounts, returns, support chat -------------------------------------------------
+// ---- Wishlist, discounts, returns ---------------------------------------------------------------
 
 test("a product is on a wishlist once", (t) => {
   const { db, customer } = shopWithOrder(t);
@@ -207,28 +207,4 @@ test("a return belongs to a bought product, is open once, and records who decide
   assert.throws(() => db.prepare("UPDATE return_requests SET status = 'refunded' WHERE id = ?").run(id), /CHECK/);
   db.prepare("UPDATE return_requests SET status = 'refunded', refunded_at = 'now' WHERE id = ?").run(id);
   ask.run(order, "p-101");
-});
-
-test("a chat has one owner, one open conversation, and an agent once it is active", (t) => {
-  const { db, customer, staff } = shopWithOrder(t);
-  const open = db.prepare("INSERT INTO support_chats (user_id, guest_hash) VALUES (?, ?)");
-  assert.throws(() => open.run(null, null), /CHECK/);
-  assert.throws(() => open.run(customer, "g"), /CHECK/);
-  const { lastInsertRowid: chat } = open.run(customer, null);
-  assert.throws(() => open.run(customer, null), /UNIQUE/);
-  open.run(null, "guest-1");
-  open.run(null, "guest-2");
-  assert.throws(() => open.run(null, "guest-1"), /UNIQUE/);
-  assert.throws(() => db.prepare("UPDATE support_chats SET status = 'active' WHERE id = ?").run(chat), /CHECK/);
-  db.prepare("UPDATE support_chats SET status = 'active', agent_id = ? WHERE id = ?").run(staff, chat);
-
-  const { lastInsertRowid: message } = db.prepare("INSERT INTO support_messages (chat_id, sender) VALUES (?, 'customer')").run(chat);
-  const attach = db.prepare("INSERT INTO support_attachments (message_id, file_name, media_type, content) VALUES (?, 'a.png', 'image/png', ?)");
-  attach.run(message, Buffer.from("image"));
-  assert.throws(() => attach.run(message, Buffer.alloc(0)), /CHECK/);
-  assert.throws(() => attach.run(message, Buffer.alloc(10485761)), /CHECK/);
-  db.prepare("UPDATE support_chats SET status = 'closed', closed_at = 'now' WHERE id = ?").run(chat);
-  open.run(customer, null);
-  db.prepare("DELETE FROM support_chats WHERE id = ?").run(chat);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM support_attachments").get().n, 0);
 });

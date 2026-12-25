@@ -203,7 +203,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .subtotal-line { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
 .subtotal-line strong { font-size: 22px; letter-spacing: -.04em; }
 .bag-note { color: #9993a3; font-size: 11px; line-height: 1.55; margin: 10px 0 21px; }
-.toast { position: fixed; right: 25px; bottom: 25px; z-index: 200; background: #312748; color: #fff; box-shadow: 0 15px 40px #23173538; display: flex; align-items: center; gap: 10px; border-radius: 12px; padding: 14px 17px; max-width: min(92vw, 380px); font-weight: 700; font-size: 12px; }
+.toast { position: fixed; left: 25px; bottom: 25px; z-index: 200; background: #312748; color: #fff; box-shadow: 0 15px 40px #23173538; display: flex; align-items: center; gap: 10px; border-radius: 12px; padding: 14px 17px; max-width: min(92vw, 380px); font-weight: 700; font-size: 12px; }
 .toast > svg { color: #adf0cf; flex-shrink: 0; }
 .toast button { display: grid; place-items: center; border: none; background: transparent; color: #d6cde8; margin-left: 7px; }
 @media (max-width: 1000px) {
@@ -526,6 +526,36 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   text-align: center;
 }
 
+.security-link, .profile-security summary {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6141cb;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.security-link:hover, .profile-security summary:hover { text-decoration: underline; }
+.forgot-link { justify-self: end; margin-top: -9px; }
+.account-link-card { display: block; width: min(520px, 100%); }
+.account-link-card h1 { margin-bottom: 16px; font-size: clamp(26px, 5vw, 34px); letter-spacing: -.035em; }
+.security-form p, .security-result p, .profile-security, .security-notice {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #5d556e;
+}
+.security-form .registration-hint { margin-top: -12px; line-height: 1.5; }
+.security-form .login-error, .profile-security .login-error { font-size: 13px; }
+.security-result, .profile-security { display: grid; gap: 16px; }
+.security-result svg { color: #137858; }
+.security-notice, .profile-security summary { margin-bottom: 12px; }
+.verification-status { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.verification-status svg { color: #7155cd; }
+.profile-security details { border-top: 1px solid #eeeaf3; padding-top: 14px; }
+.profile-security .security-form { margin-bottom: 16px; }
+.profile-security .login-input input { min-width: 0; }
+
 .login-register {
   display: flex;
   align-items: center;
@@ -767,6 +797,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .order-history-items { margin: 12px 0 0; padding: 0; list-style: none; }
 .order-history-details { margin: 16px 0 0; }
+.order-refunded, .order-cancel-problem, .order-shipped { margin: 16px 0 0; color: var(--muted); font-size: 14px; }
+.order-cancel-problem { color: #992d30; }
+.order-cancel { margin-top: 16px; }
 .order-history-details > div { min-width: 0; }
 .order-history-details > div:first-child { flex: 1 1 240px; }
 .order-history-details dd { margin: 4px 0 0; }

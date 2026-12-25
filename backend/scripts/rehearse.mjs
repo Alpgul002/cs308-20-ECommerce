@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import dotenv from "dotenv";
 import { SMTPServer } from "smtp-server";
+import { createAccountMailer } from "../src/accountEmail.js";
 import { createApp } from "../src/app.js";
 import { createDatabase } from "../src/db.js";
 import { createSmtpInvoiceSender, startInvoiceEmailWorker } from "../src/invoiceEmail.js";
@@ -16,7 +17,7 @@ import { DEMO_PRODUCTS, prepareProgressDemo, rehearsalOptions } from "./progress
 
 dotenv.config({ path: fileURLToPath(new URL("../../.env.demo", import.meta.url)) });
 const { port, mailMode } = rehearsalOptions(process.env);
-let sender = mailMode === "external" ? createSmtpInvoiceSender(process.env) : null;
+let mailEnv = process.env;
 const directory = await mkdtemp(join(tmpdir(), "orbit-rehearsal-"));
 const inbox = join(directory, "inbox");
 let smtp, db, api, web, stopMail, stopping = false;
@@ -44,21 +45,23 @@ try {
         stream.once("end", () => {
           const file = join(inbox, `${randomUUID()}.eml`);
           writeFile(file, Buffer.concat(chunks), { flag: "wx", mode: 0o600 })
-            .then(() => { console.log(`LOCAL invoice received: ${file}`); done(null, "Accepted"); }, done);
+            .then(() => { console.log(`LOCAL email received: ${file}`); done(null, "Accepted"); }, done);
         });
       }
     });
     await new Promise((resolve, reject) => { smtp.once("error", reject); smtp.listen(0, "127.0.0.1", resolve); });
-    sender = createSmtpInvoiceSender({
+    mailEnv = {
       SMTP_HOST: "127.0.0.1", SMTP_PORT: String(smtp.server.address().port),
       SMTP_FROM: "demo-billing@orbit.test", SMTP_REQUIRE_TLS: "false"
-    });
+    };
   }
   db = createDatabase(join(directory, "store.sqlite"));
   prepareProgressDemo(db);
   const password = process.env.DEMO_USERS_PASSWORD || randomBytes(18).toString("base64url");
   await seedDemoUsers(db, password, { rounds: 6 });
-  api = createApp(db, { cookieSecure: false, allowedOrigins: [`http://127.0.0.1:${port}`, `http://localhost:${port}`] })
+  const sender = createSmtpInvoiceSender(mailEnv);
+  const sendAccountMail = createAccountMailer({ ...mailEnv, STORE_URL: `http://127.0.0.1:${port}` });
+  api = createApp(db, { sendAccountMail, cookieSecure: false, allowedOrigins: [`http://127.0.0.1:${port}`, `http://localhost:${port}`] })
     .listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => { api.once("listening", resolve); api.once("error", reject); });
   stopMail = startInvoiceEmailWorker(db, sender);

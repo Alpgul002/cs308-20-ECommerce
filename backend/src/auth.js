@@ -18,7 +18,7 @@ export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // Same rule as frontend/src/LoginPage.jsx.
 const TAX_ID_PATTERN = /^[0-9]{10,11}$/;
-const USER_COLUMNS = "id, name, email, role, home_address";
+const USER_COLUMNS = "id, name, email, role, home_address, email_verified_at";
 
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -74,7 +74,8 @@ export function hashPassword(password, rounds = DEFAULT_BCRYPT_ROUNDS) {
 
 // Never add password_hash or tax_id here: this object is sent to the browser.
 function toPublicUser(db, row) {
-  return { id: row.id, name: row.name, email: row.email, role: row.role, homeAddress: reveal(db, "home_address", row.home_address) };
+  return { id: row.id, name: row.name, email: row.email, emailVerified: row.email_verified_at != null,
+    role: row.role, homeAddress: reveal(db, "home_address", row.home_address) };
 }
 
 export function getUserById(db, id) {
@@ -114,7 +115,11 @@ export async function authenticate(db, { email, password }, { rounds = DEFAULT_B
   // Compare even for unknown emails, so response time does not reveal which accounts exist.
   const matches = await bcrypt.compare(password, row?.password_hash ?? await dummyHash(rounds));
   const withinLimit = Buffer.byteLength(password) <= MAX_PASSWORD_BYTES;
-  return row && matches && withinLimit ? toPublicUser(db, row) : null;
+  if (!row || !matches || !withinLimit) return null;
+  // A concurrent reset may have revoked the password while bcrypt was running.
+  const current = db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ? AND password_hash = ?`)
+    .get(row.id, row.password_hash);
+  return current ? toPublicUser(db, current) : null;
 }
 
 export function hashToken(token) {
@@ -132,7 +137,7 @@ export function createSession(db, userId, now = Date.now()) {
 // Reads the user fresh on every request, so a role change or deletion applies immediately.
 export function getSessionUser(db, token, now = Date.now()) {
   const row = db.prepare(`
-    SELECT u.id, u.name, u.email, u.role, u.home_address
+    SELECT u.id, u.name, u.email, u.role, u.home_address, u.email_verified_at
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ?
   `).get(hashToken(token), now);

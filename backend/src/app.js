@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -15,6 +16,7 @@ import { HttpError } from "./errors.js";
 import { loadSession, rejectForeignOrigins } from "./middleware.js";
 import { createProductAdminRouter } from "./productAdminRoutes.js";
 import { createReviewModerationRouter } from "./reviewModerationRoutes.js";
+import { createSupportRouter } from "./supportRoutes.js";
 import { getCategories, getProduct, getProducts, isValidCartInput, validateCart } from "./catalog.js";
 import { parseCatalogFilters } from "./catalogFilters.js";
 
@@ -32,8 +34,13 @@ export function createApp(db, options = {}) {
     loginLimit = 10,
     loginIpLimit = 50,
     registerLimit = 30,
+    supportLimit = 30,
+    supportFileLimit = 20,
     bank = createMockBank()
   } = options;
+
+  // Tells open pages that a support chat changed. Every open chat page listens, so no limit.
+  const supportEvents = new EventEmitter().setMaxListeners(0);
 
   const app = express();
   app.disable("x-powered-by");
@@ -49,7 +56,9 @@ export function createApp(db, options = {}) {
     res.json({ status: "ok", service: "cs308-store-api" });
   });
 
-  app.use("/api/auth", createAuthRouter(db, { bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit }));
+  app.use("/api/auth", createAuthRouter(db, {
+    bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit, supportEvents, sendAccountMail: options.sendAccountMail
+  }));
   app.use("/api/addresses", createAddressRouter(db));
 
   app.get("/api/categories", (_req, res) => {
@@ -75,6 +84,9 @@ export function createApp(db, options = {}) {
   app.use("/api/checkout", createCheckoutRouter(db, bank));
   app.use("/api/orders", createOrderRouter(db));
   app.use("/api/deliveries", createDeliveryRouter(db));
+  app.use("/api/support", createSupportRouter(db, {
+    cookieSecure, supportLimit, supportFileLimit, events: supportEvents
+  }));
   app.use("/api", createShopRouter(db));
 
   app.post("/api/cart/validate", (req, res) => {

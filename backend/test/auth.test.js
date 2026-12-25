@@ -51,7 +51,7 @@ test("real password hashes use at least 12 bcrypt rounds", async () => {
 
 test("register never returns password or tax data", async () => {
   const response = await request(app).post("/api/auth/register").send(validCustomer()).expect(201);
-  assert.deepEqual(Object.keys(response.body.user).sort(), ["email", "homeAddress", "id", "name", "role"]);
+  assert.deepEqual(Object.keys(response.body.user).sort(), ["email", "emailVerified", "homeAddress", "id", "name", "role"]);
 });
 
 test("register ignores a role sent by the client", async () => {
@@ -165,7 +165,7 @@ test("SQL injection in credentials does not sign in or change data", async () =>
 test("authenticate returns no password hash", async () => {
   const { email } = await createStaff(db, ROLES.SUPPORT_AGENT);
   const user = await authenticate(db, { email, password: STAFF_PASSWORD }, { rounds: FAST_ROUNDS });
-  assert.deepEqual(Object.keys(user).sort(), ["email", "homeAddress", "id", "name", "role"]);
+  assert.deepEqual(Object.keys(user).sort(), ["email", "emailVerified", "homeAddress", "id", "name", "role"]);
 });
 
 test("validateLogin normalizes the email", () => {

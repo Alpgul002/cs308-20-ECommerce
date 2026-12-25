@@ -36,7 +36,7 @@ it.each([
   ["customer", "Customer", null],
   ["product_manager", "Product manager", null],
   ["sales_manager", "Sales manager", "Sales dashboard"],
-  ["support_agent", "Support agent", "Support dashboard"],
+  ["support_agent", "Support agent", null],
   ["unknown", null, null]
 ])("limits navigation to the active role %s", async (current, label, planned) => {
   role = current;
