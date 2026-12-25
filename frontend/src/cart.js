@@ -25,18 +25,6 @@ export function addItem(items, product) {
     ? { ...item, quantity: item.quantity + 1 } : item);
 }
 
-export function setItemQuantity(items, productId, quantity, stock = MAX_QUANTITY) {
-  if (!Number.isInteger(quantity)) return items;
-  if (quantity <= 0) return removeItem(items, productId);
-  if (stock < 1) return items;
-  const next = Math.min(quantity, stock, MAX_QUANTITY);
-  return items.map((item) => item.productId === productId ? { ...item, quantity: next } : item);
-}
-
-export function removeItem(items, productId) {
-  return items.filter((item) => item.productId !== productId);
-}
-
 export function countItems(items) {
   return items.reduce((sum, item) => sum + item.quantity, 0);
 }

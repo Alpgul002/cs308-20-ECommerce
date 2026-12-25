@@ -100,7 +100,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Sprint Backlog](docs/SPRINT_BACKLOG.m
 | GET | `/api/products?search=&category=&sort=` | Catalog search/filter/sort |
 | GET | `/api/products/:id` | Full product detail |
 | GET | `/api/cart` | Current guest or account cart |
-| PUT / DELETE | `/api/cart/items/:productId` | Set quantity or remove a cart item |
+| PUT / PATCH / DELETE | `/api/cart/items/:productId` | Set the quantity, change it by one, or remove a cart item |
 | GET | `/api/products/:id/feedback` | Product likes, reviews and review eligibility |
 | POST | `/api/products/:id/feedback/reviews` | Submit a review for approval after a paid, delivered purchase |
 | GET | `/api/admin/reviews?status=pending` | Read the review queue (product manager) |

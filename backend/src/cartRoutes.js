@@ -126,6 +126,18 @@ export function createCartRouter(db, cookieSecure) {
     res.json({ items });
   }
 
+  function setLine(cart, product, quantity) {
+    if (quantity > product.stock) throw new HttpError(409, "The requested quantity is unavailable.");
+    const items = cartItems(db, cart);
+    if (items.length >= 40 && !items.some((item) => item.productId === product.id)) {
+      throw new HttpError(409, "Your bag can hold up to 40 distinct products.");
+    }
+    db.prepare(`
+      INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (?, ?, ?)
+      ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = excluded.quantity
+    `).run(cart.id, product.id, quantity);
+  }
+
   router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
@@ -145,15 +157,33 @@ export function createCartRouter(db, cookieSecure) {
     mutate(req, res, (cart) => {
       const product = getProduct(db, productId);
       if (!product) throw new HttpError(404, "Product not found.");
-      if (quantity > product.stock) throw new HttpError(409, "The requested quantity is unavailable.");
-      const items = cartItems(db, cart);
-      if (items.length >= 40 && !items.some((item) => item.productId === productId)) {
-        throw new HttpError(409, "Your bag can hold up to 40 distinct products.");
+      setLine(cart, product, quantity);
+    });
+  });
+
+  // One step up or down from the quantity stored now. Two tabs of one customer can show
+  // different bags, and an absolute quantity from the older one would undo the newer change.
+  router.patch("/items/:productId", (req, res) => {
+    const { productId } = req.params;
+    const change = req.body?.change;
+    if (!isValidCartInput([{ productId, quantity: 1 }]) || (change !== 1 && change !== -1)) {
+      throw new HttpError(400, "Send a change of 1 or -1.");
+    }
+    mutate(req, res, (cart) => {
+      const product = getProduct(db, productId);
+      if (!product) throw new HttpError(404, "Product not found.");
+      const current = cartItems(db, cart).find((item) => item.productId === productId)?.quantity ?? 0;
+      if (change === 1) {
+        if (current >= 20) throw new HttpError(409, "Your bag can hold up to 20 of each product.");
+        return setLine(cart, product, current + 1);
       }
-      db.prepare(`
-        INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (?, ?, ?)
-        ON CONFLICT (cart_id, product_id) DO UPDATE SET quantity = excluded.quantity
-      `).run(cart.id, productId, quantity);
+      // Stepping down from more than the shop has left goes straight to what is available.
+      const next = Math.min(current - 1, Math.max(product.stock, 1));
+      if (next > 0) {
+        db.prepare("UPDATE cart_items SET quantity = ? WHERE cart_id = ? AND product_id = ?").run(next, cart.id, productId);
+      } else {
+        db.prepare("DELETE FROM cart_items WHERE cart_id = ? AND product_id = ?").run(cart.id, productId);
+      }
     });
   });
 

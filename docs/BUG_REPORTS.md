@@ -14,6 +14,7 @@ has a regression test carrying its ID, so `npm test` fails if it comes back.
 | BUG-06 | Emptied catalog comes back after a restart | High | Fixed |
 | BUG-07 | CORS does not allow credentials | High | Fixed |
 | BUG-08 | Password guessing across many emails is not rate limited | Medium | Fixed |
+| BUG-09 | A second tab with an older bag overwrites the newer quantity | Medium | Fixed |
 
 ## BUG-01: Oversized JSON body returns 500
 
@@ -78,6 +79,16 @@ Found in Sprint 3 on commit `dbcff03` (`feature/ozan-sprint3-demo`). It was firs
 - **Actual:** all 40 requests return 401. Only repeated attempts on one email were limited (10 failures, then 429), so one password could be tried against every account (password spraying).
 - **Cause:** the only login limiter counted failures per IP + email (`backend/src/authRoutes.js`).
 - **Fix:** a second limiter counts failed sign-ins per IP across all emails, 50 per 15 minutes. It is set higher than the per-email limit of 10, so a few typos on a shared network do not block everyone. Successful sign-ins are not counted. Both limits can be set through `createApp` (`loginLimit`, `loginIpLimit`).
+
+## BUG-09: A second tab with an older bag overwrites the newer quantity
+
+Found on 25 December 2026 on commit `263aefe` (`main`).
+
+- **Steps:** open the store in two tabs with one unit of a product in the bag. Raise it to 5 in the second tab, then press + in the first tab, which still shows 1.
+- **Expected:** 6, because the customer added one more unit.
+- **Actual:** 2. The newer change is lost without any message.
+- **Cause:** the buttons sent an absolute quantity worked out from the bag on screen (`PUT { "quantity": 2 }`), so the last tab to write won.
+- **Fix:** the buttons send a step (`PATCH { "change": 1 }` or `-1`), and the server applies it to the stored quantity inside one transaction (`backend/src/cartRoutes.js`). A tab also reads the bag again when the customer returns to it (`frontend/src/App.jsx`).
 
 ## Known issues, not fixed
 

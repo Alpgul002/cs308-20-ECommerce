@@ -20,8 +20,7 @@ import PaymentPage from "./PaymentPage.jsx";
 import { pendingAttempt, finishAttempt } from "./checkoutAttempt.js";
 import { fetchJson, sendJson } from "./api.js";
 import {
-  STORAGE_KEY, addItem, countItems, formatPrice, normalizeCart,
-  setItemQuantity, subtotalCents
+  STORAGE_KEY, addItem, countItems, formatPrice, normalizeCart, subtotalCents
 } from "./cart.js";
 
 // Only entries with a screen can be opened, including after reauthentication.
@@ -154,7 +153,7 @@ function ProductCard({ product, onAdd, onDetails, cartBusy }) {
 
 function CartDrawer({
   cart, productsById, cartBusy, cartNotice,
-  onClose, onCheckout, onQuantity, onRemove, onDetails
+  onClose, onCheckout, onStep, onRemove, onDetails
 }) {
   return (
     <div className="overlay drawer-overlay" onMouseDown={(event) => {
@@ -208,10 +207,10 @@ function CartDrawer({
                       <span>{formatPrice(product.priceCents)}</span>
                       {product.stock < item.quantity && <small className="warning-text">Only {product.stock} available</small>}
                       <div className="quantity-control">
-                        <button disabled={cartBusy} onClick={() => onQuantity(item.productId, item.quantity - 1, product.stock)}
+                        <button disabled={cartBusy} onClick={() => onStep(item.productId, -1)}
                           aria-label={`Decrease ${product.name} quantity`}><Minus size={14} /></button>
                         <span>{item.quantity}</span>
-                        <button onClick={() => onQuantity(item.productId, item.quantity + 1, product.stock)}
+                        <button onClick={() => onStep(item.productId, 1)}
                           disabled={cartBusy || item.quantity >= Math.min(20, product.stock)}
                           aria-label={`Increase ${product.name} quantity`}><Plus size={14} /></button>
                       </div>
@@ -268,7 +267,9 @@ export default function App() {
   const [cartAdjustments, setCartAdjustments] = useState([]);
   const [toast, setToast] = useState("");
   const cartStartup = useRef(null);
-  const cartRequest = useRef(false);
+  // True while a bag request is running, starting with the first load.
+  const cartRequest = useRef(true);
+  const cartRevision = useRef(0);
   const resumeCheckout = useRef(false);
   const [cartBusy, setCartBusy] = useState(true);
 
@@ -309,7 +310,9 @@ export default function App() {
     }).catch((error) => {
       if (active) setToast(error.message);
     }).finally(() => {
-      if (active) setCartBusy(false);
+      if (!active) return;
+      cartRequest.current = false;
+      setCartBusy(false);
     });
     return () => { active = false; };
   // Catalog retry must not replay the startup snapshot over a later login/cart.
@@ -342,6 +345,17 @@ export default function App() {
       window.removeEventListener("focus", checkSession);
     };
   }, [user, authScreen, checkoutOpen, paymentOpen]);
+
+  // Another tab can change the same bag, so read it again when the customer returns to this one.
+  useEffect(() => {
+    const onVisible = () => { if (!document.hidden) syncCart(); };
+    window.addEventListener("focus", syncCart);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", syncCart);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   // A refresh or an expired session may hide a reply after the bank already approved.
   // Recover only this customer's attempt. A missing result still reuses the original key.
@@ -395,45 +409,59 @@ export default function App() {
     setFilters(DEFAULT_FILTERS);
   }
 
-  async function saveCartLine(id, quantity, message) {
+  // change is 1 or -1; null removes the whole line. The server applies the step to the bag it
+  // holds, so a tab that still shows an older quantity cannot overwrite a newer one.
+  async function saveCartLine(id, change, message) {
     if (cartBusy || cartRequest.current) return;
     cartRequest.current = true;
+    cartRevision.current += 1;
     setCartBusy(true);
     const url = `/api/cart/items/${id}`;
+    let refused = false;
     try {
-      const { items } = quantity
-        ? await sendJson(url, "PUT", { quantity })
+      const { items } = change
+        ? await sendJson(url, "PATCH", { change })
         : await fetchJson(url, { method: "DELETE" });
       setCart(items);
       if (message) setToast(message);
     } catch (error) {
+      refused = true;
       setToast(error.message);
     } finally {
       cartRequest.current = false;
       setCartBusy(false);
     }
+    // The bag on screen may be the reason for the refusal.
+    if (refused) syncCart();
+  }
+
+  // Quietly reads the stored bag. A snapshot that a newer change overtook is dropped.
+  async function syncCart() {
+    if (cartRequest.current) return;
+    const revision = cartRevision.current;
+    try {
+      const { items } = await fetchJson("/api/cart");
+      if (revision !== cartRevision.current) return;
+      setCart((current) => JSON.stringify(current) === JSON.stringify(items) ? current : items);
+    } catch {
+      // Keep the bag on screen; the customer's next action reports a real problem.
+    }
   }
 
   function handleAdd(product) {
-    const next = addItem(cart, product);
-    if (next === cart) {
+    if (addItem(cart, product) === cart) {
       setToast(product.stock < 1 ? "This product is out of stock." : "You've reached the available quantity.");
       return;
     }
-    saveCartLine(product.id, next.find((line) => line.productId === product.id).quantity,
-      `${product.name} added to your bag.`);
-  }
-
-  function handleQuantity(id, quantity, stock) {
-    const line = setItemQuantity(cart, id, quantity, stock).find((item) => item.productId === id);
-    saveCartLine(id, line?.quantity ?? 0);
+    saveCartLine(product.id, 1, `${product.name} added to your bag.`);
   }
 
   function handleRemove(id) {
-    saveCartLine(id, 0);
+    saveCartLine(id, null);
   }
 
   async function refreshCart() {
+    cartRevision.current += 1;
     setCartBusy(true);
     setCart([]);
     try {
@@ -496,6 +524,7 @@ export default function App() {
     setUser(null);
     setCartAdjustments([]);
     setCheckoutDraft(null);
+    cartRevision.current += 1;
     setCart([]);
     setAuthScreen("sign-in");
   }
@@ -809,7 +838,7 @@ export default function App() {
       onClose={() => setCartOpen(false)}
       onCheckout={beginCheckout}
       cartNotice={cartMergeNotice}
-      onQuantity={handleQuantity}
+      onStep={saveCartLine}
       onRemove={handleRemove}
       onDetails={(product) => {
         setCartOpen(false);

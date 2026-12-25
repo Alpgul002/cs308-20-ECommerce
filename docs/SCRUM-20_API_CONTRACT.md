@@ -90,6 +90,7 @@ Cart routes work for guests and authenticated users; authenticated users use the
 | --- | --- | --- | --- |
 | GET `/cart` | No body | 200 `{ "items": [] }` or cart below | Shared errors |
 | PUT `/cart/items/p-101` | `{ "quantity": 2 }` | 200 cart | 400 bad ID/quantity; 404 missing/deleted product; 409 stock/40-line limit |
+| PATCH `/cart/items/p-101` | `{ "change": 1 }` or `{ "change": -1 }` | 200 cart; the step applies to the stored quantity, and 0 removes the line | 400 bad ID/change; 404 missing/deleted product; 409 stock/20-unit/40-line limit |
 | DELETE `/cart/items/p-101` | No body | 200 cart; absent line is harmless | Shared errors |
 | POST `/cart/import` | Cart object below | 200 cart | 400 invalid items |
 | POST `/cart/validate` | Cart object below | 200 quote, even if unavailable | 400 invalid items |

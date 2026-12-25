@@ -122,6 +122,48 @@ test("browser cart import can be retried without doubling quantities", async (t)
   await guest.post("/api/cart/import").send(cart).expect(200, cart);
 });
 
+test("BUG-09 steps from two tabs add up instead of overwriting each other", async (t) => {
+  const { app, db } = createTestApp();
+  t.after(() => db.close());
+  const customer = await signUpCustomer(app);
+  const url = "/api/cart/items/p-101";
+  const step = (change) => customer.patch(url).send({ change });
+  const cart = (quantity) => ({ items: [{ productId: "p-101", quantity }] });
+  await customer.put(url).send({ quantity: 5 }).expect(200);
+  // The other tab still shows an older quantity. Its step applies to the stored 5.
+  await step(1).expect(200, cart(6));
+  await step(-1).expect(200, cart(5));
+  const responses = await Promise.all([step(1), step(1), step(-1), step(1)]);
+  assert.ok(responses.every((response) => response.status === 200));
+  await customer.get("/api/cart").expect(200, cart(7));
+});
+
+test("a cart step creates, removes and limits lines", async (t) => {
+  const { app, db } = createTestApp();
+  t.after(() => db.close());
+  const guest = request.agent(app);
+  const url = "/api/cart/items/p-106";
+  const step = (change, path = url) => guest.patch(path).send({ change });
+  const cart = (quantity) => ({ items: [{ productId: "p-106", quantity }] });
+  for (const change of [undefined, 0, 2, "1", null]) await step(change).expect(400);
+  await step(1, "/api/cart/items/unknown").expect(400);
+  await step(1, "/api/cart/items/p-999").expect(404);
+  await step(1).expect(200, cart(1));
+  await step(-1).expect(200, { items: [] });
+  await step(-1).expect(200, { items: [] });
+
+  await guest.put(url).send({ quantity: 20 }).expect(200);
+  await step(1).expect(409);
+  db.prepare("UPDATE products SET stock = 3 WHERE id = 'p-106'").run();
+  await step(1).expect(409);
+  await step(-1).expect(200, cart(3));
+  await step(1).expect(409);
+  db.prepare("UPDATE products SET stock = 0 WHERE id = 'p-106'").run();
+  await step(-1).expect(200, cart(1));
+  await step(1).expect(409);
+  await step(-1).expect(200, { items: [] });
+});
+
 test("reviews require a completed purchase of that product and payment history is private", async (t) => {
   const { app, db } = createTestApp();
   t.after(() => db.close());
