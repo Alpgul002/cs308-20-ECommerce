@@ -135,7 +135,8 @@ fills them. Product names and unit prices are kept in `order_items` for history,
 completed payment is recorded when the order has been paid. The history screen shows an
 empty state until the signed-in account has payment records.
 
-Query sorts: `popular`, `price-asc`, `price-desc`, and `name`.
+Query sorts: `popular`, `price-asc`, `price-desc`, and `name`. `popular` puts the products with
+the most paid units first; equal sales are ordered by average rating.
 
 Example:
 ```bash

@@ -107,7 +107,15 @@ export const migrations = [
   { version: 9, name: "delivery-status-timestamps", up: addDeliveryTimestamps },
   { version: 10, name: "invoice-billing-details", up: addInvoiceDetails },
   { version: 11, name: "review-revision", up: addReviewRevision },
-  { version: 12, name: "saved-addresses-and-invoice-reconciliation", up: reconcileInvoiceAndAddressSchema }
+  { version: 12, name: "saved-addresses-and-invoice-reconciliation", up: reconcileInvoiceAndAddressSchema },
+  {
+    version: 13,
+    name: "order-items-by-product",
+    up(db) {
+      // Popularity counts the units sold of every listed product; the primary key starts with order_id.
+      db.exec("CREATE INDEX idx_order_items_product ON order_items(product_id)");
+    }
+  }
 ];
 
 export function runMigrations(db, list = migrations) {

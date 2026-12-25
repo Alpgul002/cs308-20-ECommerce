@@ -72,7 +72,7 @@ for (const [history, version] of [["demo invoice", 10], ["address book", 10], ["
 
     runMigrations(db);
     runMigrations(db);
-    assert.equal(db.pragma("user_version", { simple: true }), 12);
+    assert.equal(db.pragma("user_version", { simple: true }), migrations.at(-1).version);
     const addresses = listAddresses(db, userId);
     assert.equal(addresses.length, saved ? 2 : 1);
     assert.equal(addresses.find((address) => address.title === "Home").deliveryAddress, "Old address in Tuzla");

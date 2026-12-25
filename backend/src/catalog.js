@@ -1,5 +1,15 @@
+// Popularity is the number of units sold on paid orders, counted live, so it can never drift
+// from the orders. Equal sales fall back to the average rating, then to the shop's own launch
+// order (the products.popularity column), which arranges a store that has not sold anything yet.
+const UNITS_SOLD = `(
+  SELECT COALESCE(SUM(i.quantity), 0) FROM order_items i
+  WHERE i.product_id = p.id
+    AND EXISTS (SELECT 1 FROM payments pay WHERE pay.order_id = i.order_id AND pay.status = 'completed')
+)`;
+const AVERAGE_RATING = "(SELECT COALESCE(AVG(value), 0) FROM product_ratings WHERE product_id = p.id)";
+
 export const SORT_OPTIONS = Object.freeze({
-  popular: "p.popularity DESC, p.name ASC",
+  popular: `${UNITS_SOLD} DESC, ${AVERAGE_RATING} DESC, p.popularity DESC, p.name ASC`,
   "price-asc": "p.price_cents ASC, p.name ASC",
   "price-desc": "p.price_cents DESC, p.name ASC",
   name: "p.name COLLATE NOCASE ASC"
@@ -11,7 +21,7 @@ const selectProducts = `
          p.description, p.stock, p.price_cents AS priceCents,
          p.warranty_months AS warrantyMonths,
          p.warranty_status AS warrantyStatus,
-         p.distributor, p.popularity,
+         p.distributor, ${UNITS_SOLD} AS popularity,
          p.image_key AS imageKey, p.accent,
          c.slug AS categorySlug, c.name AS categoryName
   FROM products p
