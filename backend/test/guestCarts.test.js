@@ -66,7 +66,6 @@ test("reopening cleans legacy empty carts and expires 1,000 populated carts exac
   const dir = mkdtempSync(join(tmpdir(), "orbit-guest-upgrade-"));
   const path = join(dir, "store.sqlite");
   const legacy = new Database(path);
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   runMigrations(legacy, migrations.filter(({ version }) => version <= 13));
   legacy.exec(`
     WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM ids WHERE i < 1000)
@@ -76,7 +75,11 @@ test("reopening cleans legacy empty carts and expires 1,000 populated carts exac
   `);
   legacy.close();
   const db = createDatabase(path);
-  t.after(() => db.close());
+  // Windows cannot delete the folder while the database in it is open.
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
   assert.equal(guestCount(db), 1000);
   assert.equal(purgeExpiredGuestCarts(db), 0);
   assert.equal(purgeExpiredGuestCarts(db, Date.now() + GUEST_CART_TTL_MS), 1000);
