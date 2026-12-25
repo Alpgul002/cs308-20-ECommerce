@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { createDatabase } from "./db.js";
 import { createApp } from "./app.js";
+import { purgePaymentDeclines } from "./paymentLimits.js";
 import { purgeExpiredSessions } from "./auth.js";
 import { purgeExpiredGuestCarts } from "./guestCarts.js";
 import { createSmtpInvoiceSender, startInvoiceEmailWorker } from "./invoiceEmail.js";
@@ -8,11 +9,13 @@ import { seedDemoUsers } from "./seed.js";
 
 const db = createDatabase();
 purgeExpiredSessions(db);
+purgePaymentDeclines(db);
 const cartCleanup = setInterval(() => {
   try {
     purgeExpiredGuestCarts(db);
+    purgePaymentDeclines(db);
   } catch (error) {
-    console.error("Could not clean up expired guest carts", error);
+    console.error("Could not clean up expired store records", error);
   }
 }, 60 * 60 * 1000);
 cartCleanup.unref();

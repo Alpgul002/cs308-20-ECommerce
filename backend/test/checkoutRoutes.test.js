@@ -47,6 +47,43 @@ test("a payment from a foreign origin cannot use the session", async () => {
   assert.equal(count("orders"), 0);
 });
 
+test("100 declined attempts reach the bank only five times. Replays and restarts preserve the limit", async () => {
+  await customer.put("/api/cart/items/p-101").send({ quantity: 1 }).expect(200);
+  const key = newKey();
+  const payment = card({ cardNumber: TEST_CARDS.declined });
+  await pay(customer, { payment, key }).expect(402);
+  for (let i = 1; i < 100; i++) {
+    const response = await pay(customer, { payment }).expect(i < 5 ? 402 : 429);
+    if (i >= 5) {
+      assert.ok(Number(response.headers["retry-after"]) > 0);
+      assert.equal(response.body.code, "payment_rate_limited");
+    }
+  }
+  assert.equal((await pay(customer, { payment, key }).expect(402)).body.replayed, true);
+  assert.equal(count("payment_declines"), 5);
+  assert.equal(count("checkout_attempts"), 5);
+  assert.equal(count("orders"), 0);
+  const { createApp } = await import("../src/app.js");
+  const again = request.agent(createApp(db, { bcryptRounds: 4 }));
+  await again.post("/api/auth/login").send({ email: "ayse@example.com", password: "correct-horse-1" }).expect(200);
+  await pay(again).expect(429);
+  db.exec("UPDATE payment_declines SET attempted_at = 1");
+  await pay(again).expect(201);
+  assert.equal(count("payment_declines"), 0);
+});
+
+test("the network cap also covers declines from different accounts", async () => {
+  const payment = card({ cardNumber: TEST_CARDS.insufficientFunds });
+  for (let i = 0; i < 5; i++) {
+    const other = await signUpCustomer(app, { email: `customer${i}@example.test` });
+    await other.put("/api/cart/items/p-101").send({ quantity: 1 }).expect(200);
+    for (let n = 0; n < 4; n++) await pay(other, { payment }).expect(402);
+  }
+  await customer.put("/api/cart/items/p-101").send({ quantity: 1 }).expect(200);
+  await pay(customer).expect(429);
+  assert.equal(count("payment_declines"), 20);
+});
+
 // ---- Successful purchase -----------------------------------------------------------------
 
 test("an approved payment creates a processing order from the server cart", async () => {

@@ -1,3 +1,4 @@
+import { limitedCharge } from "./paymentLimits.js";
 import { HttpError } from "./errors.js";
 import { getAddress } from "./addresses.js";
 import { VAT_RATE_PERCENT, invoiceDetailsFrom } from "./invoiceDetails.js";
@@ -36,7 +37,7 @@ function readCartLines(db, userId) {
  * The mock bank is synchronous; a real, asynchronous bank would need authorize/capture.
  */
 export function placeOrder(db, {
-  userId, idempotencyKey, customerName, deliveryAddress, deliveryAddressId, invoice, expectedTotalCents, charge
+  userId, idempotencyKey, customerName, deliveryAddress, deliveryAddressId, invoice, expectedTotalCents, networkKey, charge
 }) {
   return db.transaction(() => {
     // A retry with the same key returns the first outcome and never charges again.
@@ -79,7 +80,7 @@ export function placeOrder(db, {
     const recordAttempt = db.prepare(`
       INSERT INTO checkout_attempts (user_id, idempotency_key, outcome, order_id, decline_reason) VALUES (?, ?, ?, ?, ?)
     `);
-    const payment = charge({ amountCents: totalCents });
+    const payment = limitedCharge(db, userId, networkKey, () => charge({ amountCents: totalCents }));
     if (!payment.approved) {
       recordAttempt.run(userId, idempotencyKey, "declined", null, payment.declineReason);
       return { outcome: "declined", orderId: null, declineReason: payment.declineReason, replayed: false };
