@@ -24,7 +24,7 @@ export const DEV_KEY_FILE = fileURLToPath(new URL("../data/encryption.key", impo
 
 function parseKey(text, source) {
   const key = Buffer.from(text.trim(), "base64");
-  if (key.length !== KEY_BYTES) {
+  if (key.length !== KEY_BYTES || key.toString("base64") !== text.trim()) {
     throw new Error(`${source} must be ${KEY_BYTES} random bytes in base64 (for example: ` +
       `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))").`);
   }
@@ -94,13 +94,13 @@ export function encryptField(value, context, key = dataKey()) {
 
 /**
  * Decrypts one column value. A value without the prefix is returned unchanged: rows written
- * before migration 17 are encrypted by that migration, and test fixtures may insert plain text.
+ * before migration 19 are encrypted by that migration, and test fixtures may insert plain text.
  * A tampered value, a value from another column or the wrong key throws.
  */
 export function decryptField(value, context, key = dataKey()) {
   if (!isEncrypted(value)) return value;
   const data = Buffer.from(value.slice(PREFIX.length), "base64url");
-  if (data.length < IV_BYTES + TAG_BYTES) throw new Error(`Encrypted ${context} is damaged.`);
+  if (data.length < IV_BYTES + TAG_BYTES || PREFIX + data.toString("base64url") !== value) throw new Error(`Encrypted ${context} is damaged.`);
   const decipher = createDecipheriv(ALGORITHM, key, data.subarray(0, IV_BYTES));
   decipher.setAAD(Buffer.from(context, "utf8"));
   decipher.setAuthTag(data.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
@@ -115,34 +115,43 @@ export function decryptField(value, context, key = dataKey()) {
 export const ENCRYPTED = Object.freeze({
   userTaxId: "users.tax_id",
   userHomeAddress: "users.home_address",
+  addressTitle: "saved_addresses.title",
+  addressFullName: "saved_addresses.full_name",
   addressPhone: "saved_addresses.phone",
+  addressProvince: "saved_addresses.province",
+  addressDistrict: "saved_addresses.district",
+  addressNeighborhood: "saved_addresses.neighborhood",
   addressLine: "saved_addresses.address_line",
   orderDeliveryAddress: "orders.delivery_address",
   orderBillingAddress: "orders.billing_address",
+  orderBillingOffice: "orders.billing_tax_office",
   orderBillingTaxId: "orders.billing_tax_id_encrypted"
 });
 
-/**
- * Migration 17: encrypts every existing plain-text value of the columns above.
- * orders.billing_tax_id has a digits-only CHECK, so its encrypted copy goes to a new column
- * and the old one is cleared (SQLite cannot drop a CHECK without rebuilding the table).
- */
-export function encryptExistingPersonalData(db) {
-  db.exec("ALTER TABLE orders ADD COLUMN billing_tax_id_encrypted TEXT");
-  db.prepare("SELECT id, billing_tax_id FROM orders WHERE billing_tax_id IS NOT NULL").all()
-    .forEach(({ id, billing_tax_id: taxId }) => {
-      db.prepare("UPDATE orders SET billing_tax_id_encrypted = ?, billing_tax_id = NULL WHERE id = ?")
-        .run(encryptField(taxId, ENCRYPTED.orderBillingTaxId), id);
-    });
-
-  for (const context of Object.values(ENCRYPTED)) {
-    const [table, column] = context.split(".");
-    if (column === "billing_tax_id_encrypted") continue;
-    const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ?`);
-    // "rowid AS rowId": SQLite reports a plain rowid under the table's own INTEGER PRIMARY KEY name.
-    for (const row of db.prepare(`SELECT rowid AS rowId, ${column} AS value FROM ${table}
-      WHERE ${column} IS NOT NULL AND ${column} <> '' AND ${column} NOT LIKE '${PREFIX}%'`).all()) {
-      update.run(encryptField(row.value, context), row.rowId);
+// Migration 19 runs once under the migration lock. Even user input beginning with
+// "enc:v1:" is legacy plain text here. Process bounded batches of rows in ID order.
+export function encryptExistingPersonalData(db, key = dataKey()) {
+  db.exec(`
+    ALTER TABLE orders ADD COLUMN billing_tax_id_encrypted TEXT
+      CHECK (billing_tax_id_encrypted IS NULL OR billing_tax_id_encrypted GLOB 'enc:v1:*');
+  `);
+  for (const table of ["users", "saved_addresses", "orders"]) {
+    const columns = Object.values(ENCRYPTED).filter((name) => name.startsWith(table + "."));
+    const names = columns.map((name) => name.split(".")[1]);
+    const inputs = names.map((name) => name === "billing_tax_id_encrypted" ? "billing_tax_id" : name);
+    // The original digits-only billing_tax_id is cleared in the same write.
+    const assignments = names.map((name) => name + " = ?");
+    if (table === "orders") assignments.push("billing_tax_id = NULL");
+    const select = db.prepare(`SELECT id, ${inputs.join(", ")} FROM ${table} WHERE id >= ? ORDER BY id LIMIT 100`);
+    const update = db.prepare(`UPDATE ${table} SET ${assignments.join(", ")} WHERE id = ?`);
+    let next = Number.MIN_SAFE_INTEGER;
+    for (;;) {
+      const rows = select.all(next);
+      if (!rows.length) break;
+      for (const row of rows) {
+        update.run(...columns.map((context, i) => encryptField(row[inputs[i]], context, key)), row.id);
+      }
+      next = rows.at(-1).id + 1;
     }
   }
 }

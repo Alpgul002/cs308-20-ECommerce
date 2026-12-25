@@ -8,6 +8,7 @@ import { DEFAULT_FILTERS, productQuery, useRemote, useStoreLocation } from "./st
 import ProductArt from "./ProductArt.jsx";
 import ConnectedProductPage from "./ConnectedProductPage.jsx";
 import Scrum12Scope from "./Scrum12Scope.jsx";
+import { AccountLinkPage, readAccountLink } from "./AccountSecurity.jsx";
 import LoginPage from "./LoginPage.jsx";
 import RegistrationPage from "./RegistrationPage.jsx";
 import CommentModerationPage from "./CommentModerationPage.jsx";
@@ -241,13 +242,33 @@ function CartDrawer({
   );
 }
 
-// The support chat stays open while the shop changes screens around it.
+// Handle account links before mounting the catalog, cart and chat.
 export default function App() {
-  const [user, setUser] = useState();
-  return <><Shop onAccount={setUser} /><SupportChat user={user} /></>;
+  const [link, setLink] = useState(readAccountLink);
+  const [signIn, setSignIn] = useState(false);
+  useEffect(() => {
+    if (link) window.history.replaceState(window.history.state, "", location.pathname + location.search);
+    const readLink = () => {
+      const next = readAccountLink();
+      if (next) setLink(next);
+    };
+    window.addEventListener("hashchange", readLink);
+    return () => window.removeEventListener("hashchange", readLink);
+  }, [link]);
+  if (link) return <AccountLinkPage key={link.token} {...link} onBack={() => {
+    setSignIn(link.action === "reset-password");
+    setLink(null);
+  }} />;
+  return <Store startSignIn={signIn} />;
 }
 
-function Shop({ onAccount }) {
+// The support chat stays open while the shop changes screens around it.
+function Store({ startSignIn }) {
+  const [user, setUser] = useState();
+  return <><Shop onAccount={setUser} startSignIn={startSignIn} /><SupportChat user={user} /></>;
+}
+
+function Shop({ onAccount, startSignIn }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -268,7 +289,8 @@ function Shop({ onAccount }) {
     [...current.filter((item) => item.id !== product.id), product]), []);
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [authScreen, setAuthScreen] = useState(null);
+  const [authScreen, setAuthScreen] = useState(startSignIn ? "sign-in" : null);
+  const [passwordChanged, setPasswordChanged] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [managerPage, setManagerPage] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -337,7 +359,11 @@ function Shop({ onAccount }) {
     async function checkSession() {
       try {
         const { user: current } = await fetchJson("/api/auth/me");
-        if (!active || (current.id === user.id && current.role === user.role)) return;
+        if (!active) return;
+        if (current.id === user.id && current.role === user.role) {
+          if (current.emailVerified !== user.emailVerified) setUser(current);
+          return;
+        }
         setManagerPage(null);
         setProfileOpen(false);
         setCheckoutOpen(false);
@@ -521,6 +547,7 @@ function Shop({ onAccount }) {
   }
 
   function cancelAuthentication() {
+    setPasswordChanged(false);
     if (resumeCheckout.current) setCartOpen(true);
     resumeCheckout.current = false;
     if (profileOpen || managerPage) {
@@ -547,6 +574,7 @@ function Shop({ onAccount }) {
   async function finishAuthentication({ user: signedInUser, cartAdjustments = [] }, registration = false) {
     setCartAdjustments(cartAdjustments);
     setUser(signedInUser);
+    setPasswordChanged(false);
     if (!workspaceScreen(signedInUser.role, managerPage)) setManagerPage(null);
     if (registration) {
       setProfileOpen(false);
@@ -591,6 +619,7 @@ function Shop({ onAccount }) {
   if (authScreen === "sign-in") {
     return (
       <LoginPage
+        passwordChanged={passwordChanged}
         onBack={cancelAuthentication}
         onCreateAccount={() => setAuthScreen("register")}
         onSubmit={async ({ email, password }) => {
@@ -680,6 +709,7 @@ function Shop({ onAccount }) {
   if (profileOpen && user) {
     return (
       <ProfilePage
+        onChanged={() => { setPasswordChanged(true); setProfileOpen(false); recoverSession(); }}
         user={user}
         onBack={() => setProfileOpen(false)}
         onLogout={handleLogout}

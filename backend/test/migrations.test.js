@@ -1,4 +1,5 @@
 import test from "node:test";
+import { reveal } from "../src/privateFields.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,13 +83,14 @@ test("v13 purchases keep order, invoice, payment, retry data and their one-time 
   db.exec("UPDATE products SET cost_cents = 7777 WHERE id = 'p-101'");
   runMigrations(db);
   assert.deepEqual(db.pragma("foreign_key_check"), []);
-  assert.deepEqual(db.prepare(`
+  const order = db.prepare(`
     SELECT o.status, o.delivered_at, o.billing_address, i.unit_cost_cents, p.amount_cents,
            j.recipient, a.idempotency_key
     FROM orders o JOIN order_items i ON i.order_id = o.id
     JOIN payments p ON p.order_id = o.id JOIN invoice_email_jobs j ON j.order_id = o.id
     JOIN checkout_attempts a ON a.order_id = o.id WHERE o.id = 7
-  `).get(), {
+  `).get();
+  assert.deepEqual({ ...order, billing_address: reveal(db, "billing_address", order.billing_address) }, {
     status: "delivered", delivered_at: "2026-11-10", billing_address: "Old home", unit_cost_cents: 6499,
     amount_cents: 250, recipient: "buyer@example.test", idempotency_key: "previous-key"
   });

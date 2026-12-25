@@ -1,6 +1,7 @@
 // S3-22: order history and invoice access. Customers see only their own orders; product
 // and sales managers may open any order; everything is read from the purchase snapshot.
 import test, { afterEach, beforeEach } from "node:test";
+import { seal } from "../src/privateFields.js";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { ROLES } from "../src/auth.js";
@@ -104,7 +105,8 @@ test("history keeps purchase-time names and prices after the catalog changes", a
 
 test("history keeps the delivery address and name used at purchase time", async () => {
   const order = await buy(ayse, [["p-101", 1]]);
-  db.prepare("UPDATE users SET home_address = 'New Address 99', name = 'New Name' WHERE email = 'ayse@example.com'").run();
+  db.prepare("UPDATE users SET home_address = ?, name = 'New Name' WHERE email = 'ayse@example.com'")
+    .run(seal(db, "home_address", "New Address 99"));
   const { body } = await ayse.get(`/api/orders/${order.id}`).expect(200);
   assert.equal(body.order.deliveryAddress, "Orta Mah. Universite Cad. 27, Tuzla, Istanbul");
   assert.equal(body.order.customerName, "Ayse Yilmaz");
@@ -149,8 +151,9 @@ test("PDF download uses the paid order snapshot after catalog and profile edits"
 
   db.exec(`
     UPDATE products SET name = 'Changed name', price_cents = 1 WHERE id = 'p-101';
-    UPDATE users SET name = 'Changed customer', home_address = 'Changed address' WHERE email = 'ayse@example.com';
   `);
+  db.prepare("UPDATE users SET name = 'Changed customer', home_address = ? WHERE email = 'ayse@example.com'")
+    .run(seal(db, "home_address", "Changed address"));
   const after = await ayse.get(url).buffer(true).parse(readPdf).expect(200);
   assert.deepEqual(after.body, before.body);
 });

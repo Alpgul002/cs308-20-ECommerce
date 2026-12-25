@@ -1,3 +1,4 @@
+import { reveal } from "./privateFields.js";
 import { HttpError } from "./errors.js";
 import { CANCELLED, DELIVERY_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "./deliveryStatus.js";
 
@@ -28,7 +29,7 @@ function toDelivery(db, row) {
     deliveryId: row.id,
     orderId: row.id,
     customer: { id: row.customerId, name: row.customerName, email: row.customerEmail },
-    deliveryAddress: row.deliveryAddress,
+    deliveryAddress: reveal(db, "delivery_address", row.deliveryAddress),
     items,
     totalCents: row.totalCents,
     status: row.status,

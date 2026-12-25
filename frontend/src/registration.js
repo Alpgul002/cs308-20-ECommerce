@@ -1,3 +1,4 @@
+import { passwordProblem } from "../../shared/password.mjs";
 import { addressErrors, normalizeAddress } from "../../shared/address.mjs";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,9 +24,8 @@ export function validateRegistration({ name, email, password, taxId, address }) 
   if (!email) errors.email = "Email is required.";
   else if (email.length > 254 || !emailPattern.test(email)) errors.email = "Enter a valid email address.";
 
-  if (!password) errors.password = "Password is required.";
-  else if (password.length < 8) errors.password = "Password must contain at least 8 characters.";
-  else if (new TextEncoder().encode(password).length > 72) errors.password = "Password must be at most 72 bytes long.";
+  const passwordError = passwordProblem(password);
+  if (passwordError) errors.password = passwordError;
 
   if (!taxId) errors.taxId = "Tax ID is required.";
   else if (!taxIdPattern.test(taxId)) errors.taxId = "Tax ID must contain 10 or 11 digits.";

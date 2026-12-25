@@ -51,7 +51,7 @@ test("real password hashes use at least 12 bcrypt rounds", async () => {
 
 test("register never returns password or tax data", async () => {
   const response = await request(app).post("/api/auth/register").send(validCustomer()).expect(201);
-  assert.deepEqual(Object.keys(response.body.user).sort(), ["email", "homeAddress", "id", "name", "role"]);
+  assert.deepEqual(Object.keys(response.body.user).sort(), ["email", "emailVerified", "homeAddress", "id", "name", "role"]);
 });
 
 test("register ignores a role sent by the client", async () => {
@@ -84,7 +84,8 @@ test("register reports every invalid field at once", async () => {
 for (const [field, value] of [
   ["email", "not-an-email"], ["email", `${"a".repeat(250)}@b.co`], ["name", " "], ["name", "x".repeat(101)],
   ["taxId", "12345"], ["taxId", "12345abcde"], ["homeAddress", "abc"], ["password", "short"],
-  ["password", 12345678], ["password", "ş".repeat(40)]
+  ["password", "12345678"], ["password", "password"], ["password", "password12345678"],
+  ["password", "abcabcabcabcabc"], ["password", "1234567890123456"], ["password", 12345678], ["password", "ş".repeat(40)]
 ]) {
   test(`register rejects ${field}=${JSON.stringify(value).slice(0, 24)}`, async () => {
     const response = await request(app).post("/api/auth/register")
@@ -127,7 +128,7 @@ test("password comparison is case sensitive", async () => {
 });
 
 test("characters beyond the bcrypt limit cannot be used to sign in", async () => {
-  const password = "a".repeat(72);
+  const password = "length-boundary-" + "a".repeat(56);
   await request(app).post("/api/auth/register").send(validCustomer({ password })).expect(201);
   await request(app).post("/api/auth/login").send({ email: "ayse@example.com", password }).expect(200);
   await request(app).post("/api/auth/login").send({ email: "ayse@example.com", password: `${password}x` }).expect(401);
@@ -164,7 +165,7 @@ test("SQL injection in credentials does not sign in or change data", async () =>
 test("authenticate returns no password hash", async () => {
   const { email } = await createStaff(db, ROLES.SUPPORT_AGENT);
   const user = await authenticate(db, { email, password: STAFF_PASSWORD }, { rounds: FAST_ROUNDS });
-  assert.deepEqual(Object.keys(user).sort(), ["email", "homeAddress", "id", "name", "role"]);
+  assert.deepEqual(Object.keys(user).sort(), ["email", "emailVerified", "homeAddress", "id", "name", "role"]);
 });
 
 test("validateLogin normalizes the email", () => {
@@ -419,7 +420,7 @@ test("seeding demo users twice creates nothing new and keeps passwords", async (
 });
 
 test("demo users are refused in production and with weak passwords", async () => {
-  await assert.rejects(seedDemoUsers(db, "short"), /at least 8/);
+  await assert.rejects(seedDemoUsers(db, "short"), /at least 15/);
   const previous = process.env.NODE_ENV;
   process.env.NODE_ENV = "production";
   try {

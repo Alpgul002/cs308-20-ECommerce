@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { ProfileSecurity } from "./AccountSecurity.jsx";
 import OrderHistory from "./OrderHistory.jsx";
 import SavedAddresses, { useSavedAddresses } from "./SavedAddresses.jsx";
 import { ArrowLeft, LogOut, Mail, UserRound } from "lucide-react";
 
-export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrders, onCatalogChange }) {
+export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrders, onCatalogChange, onChanged }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const book = useSavedAddresses(user.role === "customer");
@@ -51,6 +52,7 @@ export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrd
               <dt><Mail size={15} /> Email address</dt>
               <dd>{user.email}</dd>
             </dl>
+            <ProfileSecurity key={user.id} user={user} onSignIn={onSignIn} onChanged={onChanged} />
             <div className="profile-actions">
               {logoutError && <p className="profile-logout-error" role="alert">{logoutError}</p>}
               <button type="button" className="primary-button" onClick={handleLogout} disabled={loggingOut}>

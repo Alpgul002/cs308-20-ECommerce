@@ -59,13 +59,35 @@ try {
   assert.equal(registered.status, 201);
   const cookie = registered.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
   const headers = { "Content-Type": "application/json", Cookie: cookie };
+  const readLink = (kind) => {
+    const message = messages.find((item) => item.raw.includes(kind));
+    if (!message) return null;
+    assert.deepEqual(message.to, [email]);
+    const raw = message.raw.replace(/=\r?\n/g, "").replace(/=3D/g, "=");
+    const link = raw.split(/\s+/).find((text) => text.startsWith(base + "/#" + kind + "="));
+    return link && new URL(link).hash.split("=")[1];
+  };
+  await until(() => readLink("verify-email"), "No verification link reached the local SMTP receiver");
+  const verify = await fetch(base + "/api/auth/verify-email", { method: "POST", headers,
+    body: JSON.stringify({ token: readLink("verify-email") }) });
+  assert.equal(verify.status, 200);
+  assert.equal((await (await fetch(base + "/api/auth/me", { headers })).json()).user.emailVerified, true);
   assert.equal((await fetch(`${base}/api/cart/items/p-105`, { method: "PUT", headers, body: JSON.stringify({ quantity: 1 }) })).status, 200);
   const paid = await fetch(`${base}/api/checkout`, { method: "POST", headers: { ...headers, "Idempotency-Key": "rehearsal-smoke-payment" },
     body: JSON.stringify({ payment: { cardNumber: TEST_CARDS.approved, cardHolder: "Smoke Buyer", expiryMonth: 12, expiryYear: 2099, cvc: "123" } }) });
   assert.equal(paid.status, 201, await paid.text());
-  await until(() => messages.length === 1, "Configured SMTP receiver did not receive the invoice");
-  assert.deepEqual(messages[0].to, [email]);
-  assert.match(messages[0].raw, /Content-Type: application\/pdf/);
+  const invoice = () => messages.find((item) => item.raw.includes("application/pdf"));
+  await until(invoice, "Configured SMTP receiver did not receive the invoice");
+  assert.deepEqual(invoice().to, [email]);
+  assert.match(invoice().raw, /Content-Type: application\/pdf/);
+  const forgot = await fetch(base + "/api/auth/forgot-password", { method: "POST", headers, body: JSON.stringify({ email }) });
+  assert.equal(forgot.status, 202);
+  await until(() => readLink("reset-password"), "No recovery link reached the local SMTP receiver");
+  const reset = await fetch(base + "/api/auth/reset-password", { method: "POST", headers,
+    body: JSON.stringify({ token: readLink("reset-password"), newPassword: "Smoke new passphrase 187" }) });
+  assert.equal(reset.status, 200);
+  assert.equal((await fetch(base + "/api/auth/me", { headers })).status, 401);
+  console.log("PASS: verification and password recovery through a private SMTP inbox.");
   console.log("PASS: real rehearsal launcher, A/B/C stock, customer checkout and configured SMTP PDF delivery.");
   console.log("Transport was a private local SMTP receiver; real external inbox delivery remains a manual check.");
 } finally {

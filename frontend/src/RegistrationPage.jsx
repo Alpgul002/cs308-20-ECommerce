@@ -1,3 +1,4 @@
+import { PASSWORD_HINT } from "../../shared/password.mjs";
 import { ArrowLeft, UserRoundPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AddressFields from "./AddressFields.jsx";
@@ -86,7 +87,7 @@ export default function RegistrationPage({ onBack, onCancel, onSubmit }) {
                 <RegistrationField name="email" label="Email address" type="email" autoComplete="email"
                   maxLength={254} error={errors.email} />
                 <RegistrationField name="password" label="Password" type="password" autoComplete="new-password"
-                  hint="Use at least 8 characters." error={errors.password} />
+                  hint={PASSWORD_HINT} error={errors.password} />
                 <RegistrationField name="taxId" label="Tax ID" inputMode="numeric" autoComplete="off"
                   maxLength={11} hint="Enter 10 or 11 digits." error={errors.taxId} />
               </fieldset>

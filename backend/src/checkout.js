@@ -1,3 +1,5 @@
+import { seal } from "./privateFields.js";
+import { limitedCharge } from "./paymentLimits.js";
 import { HttpError } from "./errors.js";
 import { getAddress } from "./addresses.js";
 import { VAT_RATE_PERCENT, invoiceDetailsFrom } from "./invoiceDetails.js";
@@ -36,7 +38,7 @@ function readCartLines(db, userId) {
  * The mock bank is synchronous; a real, asynchronous bank would need authorize/capture.
  */
 export function placeOrder(db, {
-  userId, idempotencyKey, customerName, deliveryAddress, deliveryAddressId, invoice, expectedTotalCents, charge
+  userId, idempotencyKey, customerName, deliveryAddress, deliveryAddressId, invoice, expectedTotalCents, networkKey, charge
 }) {
   return db.transaction(() => {
     // A retry with the same key returns the first outcome and never charges again.
@@ -79,7 +81,7 @@ export function placeOrder(db, {
     const recordAttempt = db.prepare(`
       INSERT INTO checkout_attempts (user_id, idempotency_key, outcome, order_id, decline_reason) VALUES (?, ?, ?, ?, ?)
     `);
-    const payment = charge({ amountCents: totalCents });
+    const payment = limitedCharge(db, userId, networkKey, () => charge({ amountCents: totalCents }));
     if (!payment.approved) {
       recordAttempt.run(userId, idempotencyKey, "declined", null, payment.declineReason);
       return { outcome: "declined", orderId: null, declineReason: payment.declineReason, replayed: false };
@@ -99,10 +101,11 @@ export function placeOrder(db, {
 
     const orderId = Number(db.prepare(`
       INSERT INTO orders (user_id, status, total_cents, customer_name, delivery_address,
-        invoice_type, billing_name, billing_tax_id, billing_tax_office, billing_address, vat_rate_percent)
+        invoice_type, billing_name, billing_tax_id_encrypted, billing_tax_office, billing_address, vat_rate_percent)
       VALUES (?, 'processing', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(userId, totalCents, customerName, addressSnapshot,
-      billing.type, billing.name, billing.taxId, billing.taxOffice, billing.address, VAT_RATE_PERCENT).lastInsertRowid);
+    `).run(userId, totalCents, customerName, seal(db, "delivery_address", addressSnapshot),
+      billing.type, billing.name, seal(db, "billing_tax_id_encrypted", billing.taxId), seal(db, "billing_tax_office", billing.taxOffice),
+      seal(db, "billing_address", billing.address), VAT_RATE_PERCENT).lastInsertRowid);
     const addItem = db.prepare(`
       INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, unit_cost_cents, quantity)
       VALUES (?, ?, ?, ?, ?, ?)

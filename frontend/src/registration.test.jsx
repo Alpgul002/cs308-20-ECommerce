@@ -137,7 +137,7 @@ describe("customer registration", () => {
     await act(async () => submit());
     expect(container.textContent).toContain("Enter a valid email address.");
     expect(container.textContent).toContain("Tax ID must contain 10 or 11 digits.");
-    expect(container.textContent).toContain("Password must contain at least 8 characters.");
+    expect(container.textContent).toContain("Password must contain at least 15 characters.");
     fill({ password: "ş".repeat(37) });
     await act(async () => submit());
     expect(container.textContent).toContain("Password must be at most 72 bytes long.");

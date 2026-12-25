@@ -57,7 +57,7 @@ export function createApp(db, options = {}) {
   });
 
   app.use("/api/auth", createAuthRouter(db, {
-    bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit, supportEvents
+    bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit, supportEvents, sendAccountMail: options.sendAccountMail
   }));
   app.use("/api/addresses", createAddressRouter(db));
 

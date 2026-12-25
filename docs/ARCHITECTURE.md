@@ -30,7 +30,7 @@ Schema changes go through versioned migrations in `backend/src/migrations.js`.
 - `products(id PK, category_slug FK, name, brand, model, serial_number, description,
    stock, price_cents, cost_cents, warranty_months, warranty_status, distributor, popularity,
    image_key, accent, deleted_at)`
-- `users(id PK, name, email UNIQUE, tax_id, home_address, password_hash, role, created_at)`
+- `users(id PK, name, email UNIQUE, tax_id, home_address, password_hash, role, email_verified_at, created_at)`
 - `sessions(token_hash PK, user_id FK, created_at, expires_at)`
 - `carts(id PK, user_id FK or guest_hash, expires_at)` stores guest carts for the 30-day
   lifetime of the cookie. Reads and sign-in check expiry immediately. Removing the
@@ -94,7 +94,26 @@ Migration 18 added the bot to the support tables. A chat moves `bot → waiting 
 
 ## Authentication and authorization
 
-- Passwords are hashed with bcrypt at 12 rounds. The plaintext is never stored.
+- Migration 19 uses SCRUM-58 AES-256-GCM with fresh nonces and column names as
+  authenticated data for account tax IDs and addresses, all saved-address fields,
+  order delivery and billing addresses, billing tax offices and billing tax IDs.
+  The old numeric tax column is cleared and `billing_tax_id_encrypted` holds the
+  encrypted invoice value. The API checks a stored encrypted proof on startup.
+  Keys are configured separately from SQLite. Existing authorization rules still
+  control access to addresses and invoices. The delivered PDF contains the billing details.
+- Migration 20 adds email verification and `account_links`. Only hashes of 32-byte
+  random link tokens persist. Reissue replaces the old link for that account and
+  purpose. Verification expires after 24 hours and recovery after 15 minutes.
+  A POST consumes the token under a write lock. Opening a link alone leaves it valid.
+  Reset and change revoke all sessions and outstanding reset links.
+- New passwords require at least 15 characters, reject predictable patterns and stay
+  within the bcrypt limit of 72 UTF-8 bytes. Existing passwords can still be used
+  to sign in. Passwords are hashed with bcrypt at 12 rounds.
+- Migration 21 stores declined attempts by account, hashed network key and time.
+  A rolling 15-minute window blocks a new charge after 5 declines per account or
+  20 per network key. HTTP 429 includes `Retry-After`. An idempotent replay returns its
+  previous outcome before checking the limit. Only actual declines consume the quota.
+  Expired counters are removed at startup, hourly and before the next charge.
 - A session is a random 32-byte token in an HttpOnly, SameSite=Lax cookie (Secure in
   production). The `sessions` table stores only its SHA-256, and it expires after 7 days.
 - `requireRole` checks the role server-side on each request, reading the user fresh from the

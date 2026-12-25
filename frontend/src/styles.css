@@ -526,6 +526,36 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   text-align: center;
 }
 
+.security-link, .profile-security summary {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6141cb;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.security-link:hover, .profile-security summary:hover { text-decoration: underline; }
+.forgot-link { justify-self: end; margin-top: -9px; }
+.account-link-card { display: block; width: min(520px, 100%); }
+.account-link-card h1 { margin-bottom: 16px; font-size: clamp(26px, 5vw, 34px); letter-spacing: -.035em; }
+.security-form p, .security-result p, .profile-security, .security-notice {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #5d556e;
+}
+.security-form .registration-hint { margin-top: -12px; line-height: 1.5; }
+.security-form .login-error, .profile-security .login-error { font-size: 13px; }
+.security-result, .profile-security { display: grid; gap: 16px; }
+.security-result svg { color: #137858; }
+.security-notice, .profile-security summary { margin-bottom: 12px; }
+.verification-status { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.verification-status svg { color: #7155cd; }
+.profile-security details { border-top: 1px solid #eeeaf3; padding-top: 14px; }
+.profile-security .security-form { margin-bottom: 16px; }
+.profile-security .login-input input { min-width: 0; }
+
 .login-register {
   display: flex;
   align-items: center;

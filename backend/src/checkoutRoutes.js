@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { ROLES } from "./auth.js";
+import { ipKeyGenerator } from "express-rate-limit";
+import { ROLES, hashToken } from "./auth.js";
 import { IDEMPOTENCY_KEY_PATTERN, findAttempt, placeOrder } from "./checkout.js";
 import { validateCard } from "./bank.js";
 import { HttpError } from "./errors.js";
@@ -57,6 +58,7 @@ export function createCheckoutRouter(db, bank) {
     try {
       result = placeOrder(db, {
         userId: req.user.id,
+        networkKey: hashToken(ipKeyGenerator(req.ip)),
         idempotencyKey,
         customerName: req.user.name,
         deliveryAddress,
@@ -66,7 +68,10 @@ export function createCheckoutRouter(db, bank) {
         charge: ({ amountCents }) => bank.charge({ amountCents, card })
       });
     } catch (error) {
-      if (error instanceof HttpError) throw error;
+      if (error instanceof HttpError) {
+        if (error.status === 429) res.set("Retry-After", String(error.details.retryAfter));
+        throw error;
+      }
       // Everything was rolled back, so nothing was bought and the same key can be retried.
       console.error(error);
       throw new HttpError(503, "The payment could not be completed. You have not been charged; please try again.");

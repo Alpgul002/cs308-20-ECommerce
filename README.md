@@ -43,10 +43,29 @@ No separate SQLite server is required. To customize the API port/database path,
 copy `backend/.env.example` to `backend/.env` and edit it. If you change PORT,
 also update the Vite proxy target in `frontend/vite.config.js`.
 
-To get one local account per role, set `DEMO_USERS_PASSWORD` in `backend/.env`.
+To get one local account per role, set a unique passphrase of at least 15 characters in `DEMO_USERS_PASSWORD` in `backend/.env`.
 See [SCRUM-13 team notes](docs/SCRUM-13_TEAM_NOTES.md).
 
 > Never commit `.env` files, database files, credentials, or actual customer/payment data.
+
+## Account security and private data
+
+Before upgrading, stop old API processes and back up the database securely. The first
+startup migrates existing tax IDs, saved contact details, delivery addresses and billing
+addresses to encrypted fields. Secure any earlier backups separately.
+
+- In production, provision `DATA_ENCRYPTION_KEY` once via a secret store. Generate 32 random
+  bytes encoded as base64, for example with `openssl rand -base64 32`. Preserve the same
+  key across restarts, restores and replicas. A missing or incorrect key prevents startup.
+- Local file databases use the private, ignored `backend/data/encryption.key` if the
+  environment variable is unset. Keep it separate from exported databases. Losing it
+  prevents recovery of encrypted fields.
+- Set `STORE_URL` to the storefront origin (HTTPS in production) and configure the existing
+  SMTP settings for verification and reset emails. Without SMTP, account email requests
+  report unavailability. `npm run demo` provides an isolated local mail capture.
+- Open **My profile** to verify email again or change your password. **Forgot password?**
+  on the sign-in page sends a reset link. A password change or reset signs out all sessions.
+  Registration continues to sign the customer in. Checkout does not require verification.
 
 ## Commands
 
@@ -110,6 +129,11 @@ See [Architecture](docs/ARCHITECTURE.md), [Sprint Backlog](docs/SPRINT_BACKLOG.m
 | POST | `/api/cart/validate` | Validate guest cart stock/price; **not checkout** |
 | POST | `/api/auth/register` | Create a customer account and sign in |
 | POST | `/api/auth/login` | Sign in |
+| POST | `/api/auth/forgot-password` | Request a reset link with `email`. Same 202 for all valid addresses |
+| POST | `/api/auth/reset-password` | Send `token` and `newPassword` within 15 minutes |
+| POST | `/api/auth/change-password` | Send `currentPassword` and `newPassword` while signed in |
+| POST | `/api/auth/resend-verification` | Request another verification message while signed in |
+| POST | `/api/auth/verify-email` | Confirm the single-use `token` within 24 hours |
 | POST | `/api/auth/logout` | End the current session |
 | GET | `/api/auth/me` | Current user, 401 when signed out |
 | POST | `/api/products` | Add a product (product manager) |

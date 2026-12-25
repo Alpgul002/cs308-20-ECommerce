@@ -39,7 +39,7 @@ test("a changed value, another column or another key cannot be decrypted", () =>
   assert.throws(() => decryptField("enc:v1:AAAA", context, key), /damaged/);
 });
 
-test("plain text written before migration 17 is read unchanged", () => {
+test("plain text written before migration 19 is read unchanged", () => {
   assert.equal(decryptField("Old address 12", context, key), "Old address 12");
 });
 

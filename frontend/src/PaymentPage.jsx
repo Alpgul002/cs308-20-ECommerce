@@ -77,7 +77,7 @@ export default function PaymentPage({ userId, draft, onBack, onCancel, onSignIn,
       finishAttempt(userId, key);
     } catch (error) {
       const { status } = error;
-      if ([400, 402, 403, 409].includes(status)) finishAttempt(userId, key);
+      if ([400, 402, 403, 409, 429].includes(status)) finishAttempt(userId, key);
       setFailure({
         status,
         items: error.items,

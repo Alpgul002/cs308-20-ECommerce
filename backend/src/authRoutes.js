@@ -1,3 +1,4 @@
+import { issueLink, verifyEmail, resetPassword, changePassword } from "./accountSecurity.js";
 import { Router } from "express";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import {
@@ -11,7 +12,7 @@ import { adoptGuestChat } from "./support.js";
 import { guestChatHash } from "./supportRoutes.js";
 
 export function createAuthRouter(db, {
-  bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit, supportEvents
+  bcryptRounds, cookieSecure, loginLimit, loginIpLimit, registerLimit, supportEvents, sendAccountMail
 }) {
   const router = Router();
   const cookieOptions = { httpOnly: true, sameSite: "lax", secure: cookieSecure, path: "/" };
@@ -75,7 +76,54 @@ export function createAuthRouter(db, {
     const input = validateRegistration(req.body);
     const user = await registerCustomer(db, input, { rounds: bcryptRounds });
     const cartAdjustments = startSession(req, res, user);
+    if (sendAccountMail) {
+      // A delivery failure must not roll back a valid registration. Users can resend from their profile.
+      void issueLink(db, sendAccountMail, user, "verify").catch(() => {});
+    }
     res.status(201).json({ user, cartAdjustments });
+  });
+
+  const limiter = (limit, keyGenerator) => rateLimit({
+    windowMs: 15 * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false,
+    ...(keyGenerator && { keyGenerator }),
+    message: { error: "Too many requests. Please try again later." }
+  });
+  const perUser = (req) => String(req.user.id);
+  const perEmail = (req) => normalizeEmail(req.body?.email).slice(0, 254) || "empty";
+  function requireMail(_req, _res, next) {
+    if (!sendAccountMail) throw new HttpError(503, "Account email is unavailable. Please try again later.");
+    next();
+  }
+
+  router.post("/forgot-password", limiter(20), limiter(3, perEmail), requireMail, (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new HttpError(400, "Enter a valid email address.");
+    }
+    const user = db.prepare("SELECT id, email FROM users WHERE email = ?").get(email);
+    if (user) void issueLink(db, sendAccountMail, user, "reset").catch(() => {});
+    res.status(202).json({ ok: true });
+  });
+
+  router.post("/resend-verification", requireAuth, limiter(3, perUser), requireMail, async (req, res) => {
+    if (!req.user.emailVerified) await issueLink(db, sendAccountMail, req.user, "verify");
+    res.status(202).json({ ok: true });
+  });
+
+  router.post("/verify-email", limiter(30), (req, res) => {
+    verifyEmail(db, req.body?.token);
+    res.json({ ok: true });
+  });
+
+  router.post("/reset-password", limiter(15), async (req, res) => {
+    await resetPassword(db, req.body ?? {}, bcryptRounds);
+    res.json({ ok: true });
+  });
+
+  router.post("/change-password", requireAuth, limiter(5, perUser), async (req, res) => {
+    await changePassword(db, req.user.id, req.body ?? {}, bcryptRounds);
+    res.clearCookie(SESSION_COOKIE, cookieOptions);
+    res.json({ ok: true });
   });
 
   router.post("/login", loginIpLimiter, loginLimiter, async (req, res) => {
