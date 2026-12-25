@@ -225,6 +225,102 @@ test("running out of p-NNN IDs is a clear error, not a broken ID", async () => {
   assert.match(response.body.error, /IDs/);
 });
 
+// ---- Editing -----------------------------------------------------------------------------
+
+const edit = (agent, body, id = "p-101") => agent.patch(`/api/products/${id}`).send(body);
+const stored = (id = "p-101") => db.prepare("SELECT * FROM products WHERE id = ?").get(id);
+
+test("the product manager edits details and only the sent fields change", async () => {
+  const before = stored();
+  const { body } = await edit(manager, { name: "  Studio Headphones 2  ", costCents: 7000 }).expect(200);
+  assert.equal(body.product.name, "Studio Headphones 2");
+  assert.equal(body.product.costCents, 7000);
+  assert.deepEqual(stored(), { ...before, name: "Studio Headphones 2", cost_cents: 7000 });
+  const { body: shown } = await request(app).get("/api/products/p-101").expect(200);
+  assert.equal(shown.product.name, "Studio Headphones 2");
+  assert.equal("costCents" in shown.product, false);
+});
+
+test("every editable field reaches its own column", async () => {
+  const { stock, priceCents, ...details } = validProduct({ costCents: 1234 });
+  const { body } = await edit(manager, details).expect(200);
+  for (const [field, value] of Object.entries(details)) assert.equal(body.product[field], value, field);
+  assert.equal(body.product.priceCents, stored().price_cents);
+  assert.notEqual(body.product.priceCents, priceCents);
+  assert.notEqual(body.product.stock, stock);
+});
+
+test("stock changes by an amount, so units sold meanwhile are not brought back", async () => {
+  const { stock } = stored();
+  db.prepare("UPDATE products SET stock = stock - 3 WHERE id = 'p-101'").run(); // Sold while the page was open.
+  assert.equal((await edit(manager, { stockChange: 10 }).expect(200)).body.product.stock, stock + 7);
+  assert.equal((await edit(manager, { stockChange: -7 }).expect(200)).body.product.stock, stock);
+});
+
+test("stock can reach zero but never go below it", async () => {
+  const { stock } = stored();
+  const refused = await edit(manager, { stockChange: -(stock + 1), name: "Not saved" }).expect(409);
+  assert.equal(refused.body.code, "insufficient_stock");
+  assert.equal(refused.body.stock, stock);
+  assert.equal(stored().stock, stock);
+  assert.notEqual(stored().name, "Not saved");
+  assert.equal((await edit(manager, { stockChange: -stock }).expect(200)).body.product.stock, 0);
+  await edit(manager, { stockChange: 1_000_000 }).expect(200);
+  await edit(manager, { stockChange: 1 }).expect(400);
+});
+
+test("of concurrent removals of the last units, only as many as fit succeed", async () => {
+  db.prepare("UPDATE products SET stock = 5 WHERE id = 'p-101'").run();
+  const responses = await Promise.all(Array.from({ length: 8 }, () => edit(manager, { stockChange: -2 })));
+  assert.equal(responses.filter((r) => r.status === 200).length, 2);
+  assert.equal(stored().stock, 1);
+});
+
+test("prices belong to the sales manager and everything else to the product manager", async () => {
+  const sales = await signInAsStaff(app, db, ROLES.SALES_MANAGER);
+  assert.equal((await edit(sales, { priceCents: 9999 }).expect(200)).body.product.priceCents, 9999);
+  const before = stored();
+  for (const body of [{ stockChange: 5 }, { name: "X" }, { costCents: 1 }, { priceCents: 1, name: "X" }]) {
+    await edit(sales, body).expect(403);
+  }
+  assert.match((await edit(manager, { priceCents: 1, name: "X" }).expect(403)).body.error, /sales manager.*priceCents/);
+  assert.deepEqual(stored(), before);
+});
+
+test("guests, customers and support agents cannot edit products", async () => {
+  await request(app).patch("/api/products/p-101").send({ stockChange: 1 }).expect(401);
+  for (const agent of [await signUpCustomer(app), await signInAsStaff(app, db, ROLES.SUPPORT_AGENT)]) {
+    await edit(agent, { stockChange: 1 }).expect(403);
+    await edit(agent, { priceCents: 1 }).expect(403);
+  }
+});
+
+test("an invalid edit changes nothing and names the field", async () => {
+  const before = stored();
+  const invalid = [
+    { stock: 5 }, { stockChange: 0 }, { stockChange: 1.5 }, { stockChange: "5" }, { stockChange: null },
+    { name: " " }, { name: null }, { warrantyMonths: -1 }, { costCents: -1 }, { categorySlug: "nope" },
+    { imageKey: "nope" }, { accent: "nope" }, { id: "p-500" }, { popularity: 5 }, { deleted_at: "now" }, { toString: 1 }
+  ];
+  for (const body of invalid) {
+    const response = await edit(manager, { description: "Not saved", ...body }).expect(400);
+    assert.deepEqual(Object.keys(response.body.fields), Object.keys(body));
+  }
+  for (const body of [{}, []]) await edit(manager, body).expect(400);
+  const sales = await signInAsStaff(app, db, ROLES.SALES_MANAGER);
+  for (const priceCents of [0, -1, 9.99, "100", null]) await edit(sales, { priceCents }).expect(400);
+  assert.deepEqual(stored(), before);
+});
+
+test("editing a removed or unknown product gives 404, and a used serial number 409", async () => {
+  await manager.delete("/api/products/p-105").expect(200);
+  await edit(manager, { stockChange: 1 }, "p-105").expect(404);
+  await edit(manager, { stockChange: 1 }, "p-777").expect(404);
+  const response = await edit(manager, { serialNumber: stored("p-102").serial_number }).expect(409);
+  assert.ok(response.body.fields.serialNumber);
+  await edit(manager, { serialNumber: stored().serial_number }).expect(200);
+});
+
 // ---- Removing ----------------------------------------------------------------------------
 
 test("product manager removes a product and gets JSON back", async () => {
