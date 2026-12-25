@@ -43,6 +43,8 @@
 .inventory-available { background: #e3f7ef; color: #126344; }
 .inventory-out { background: #fff0ed; color: #992d30; }
 
+.inventory-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 @media (max-width: 800px) {
   .inventory-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; }
   .inventory-filters label:first-child, .inventory-filters button { grid-column: 1 / -1; }
@@ -53,7 +55,8 @@
   .inventory-table tbody tr { display: block; padding: 16px; background: white; border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; }
   .inventory-table tbody th { border: none; padding: 0 0 12px; }
   .inventory-table tbody td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; text-align: right; }
-  .inventory-table td::before { content: attr(data-label); color: #635d79; font-size: 13px; }
+  .inventory-table td::before { content: attr(data-label); color: #635d79; font-size: 13px; flex-shrink: 0; }
+  .inventory-actions { justify-content: flex-end; }
 }
 
 .remove-product {
@@ -67,6 +70,18 @@
   padding: 10px 12px;
 }
 .remove-product:hover:not(:disabled) { background: #fff0f2; }
+.edit-product {
+  background: #fff;
+  color: #4c36ad;
+  border: 1px solid #d4ccf0;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 750;
+  min-height: 42px;
+  padding: 10px 12px;
+}
+.edit-product:hover:not(:disabled) { background: #f4f1ff; }
+.removal-dialog :is(.change-result, [role=alert]) { margin: 14px 0 0; }
 .removal-dialog {
   width: min(440px, calc(100% - 32px));
   padding: clamp(20px, 5vw, 30px);

@@ -3,7 +3,7 @@ import OrderHistory from "./OrderHistory.jsx";
 import SavedAddresses, { useSavedAddresses } from "./SavedAddresses.jsx";
 import { ArrowLeft, LogOut, Mail, UserRound } from "lucide-react";
 
-export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrders }) {
+export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrders, onCatalogChange }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const book = useSavedAddresses(user.role === "customer");
@@ -65,7 +65,7 @@ export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrd
             <section className="checkout-card profile-addresses" id="saved-addresses" aria-label="Saved addresses">
               <SavedAddresses book={book} userName={user.name} onSignIn={onSignIn} />
             </section>
-            <OrderHistory key={user.id} onSignIn={onSignIn} focusOrders={focusOrders} />
+            <OrderHistory key={user.id} onSignIn={onSignIn} focusOrders={focusOrders} onCatalogChange={onCatalogChange} />
           </>
         )}
       </div>

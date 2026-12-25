@@ -30,7 +30,7 @@ describe("order history API", () => {
     const { signal } = new AbortController();
 
     await expect(loadOrderHistory(signal)).resolves.toEqual([
-      { ...order, hasInvoice: true }, { ...legacyOrder, hasInvoice: false }
+      { ...order, hasInvoice: true, refunded: false }, { ...legacyOrder, hasInvoice: false, refunded: false }
     ]);
     expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/orders", {
       credentials: "include", cache: "no-store", signal: expect.any(AbortSignal)

@@ -5,6 +5,7 @@ import { invoiceForOrder } from "./invoice.js";
 import { getInvoiceEmailJob, retryInvoiceEmail } from "./invoiceEmailJobs.js";
 import { renderInvoicePdf } from "./invoicePdf.js";
 import { requireAuth, requireRole } from "./middleware.js";
+import { cancelOrder } from "./orderCancellation.js";
 import { getOrder, listOrdersForUser } from "./orders.js";
 
 // PDF items 11 and 12: product managers handle deliveries and sales managers invoices,
@@ -38,6 +39,13 @@ export function createOrderRouter(db) {
 
   router.get("/:id", requireAuth, (req, res) => {
     res.json({ order: readableOrder(req) });
+  });
+
+  // PDF item 14. The service decides whether the order may still be cancelled.
+  router.post("/:id/cancel", requireRole(ROLES.CUSTOMER), (req, res) => {
+    const { id } = readableOrder(req);
+    cancelOrder(db, { orderId: id, userId: req.user.id });
+    res.json({ order: getOrder(db, id).order });
   });
 
   function readableInvoice(req) {

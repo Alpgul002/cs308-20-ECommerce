@@ -6,6 +6,18 @@ export const textLimits = {
 export const artwork = ["headphones", "speaker", "earbuds", "laptop", "keyboard", "mouse", "watch", "tablet", "camera"];
 export const accents = ["violet", "orange", "mint", "blue", "rose", "sand"];
 
+export const priceRule = (min) => `Enter $${min ? "0.01" : "0"} to $1,000,000 with up to two decimal places.`;
+
+// Returns whole cents, or null when the text is not an amount from min cents to $1,000,000.
+export function parseUsd(text, min) {
+  const value = text.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return cents < min || cents > 100000000 ? null : cents;
+}
+
+// The edit form has no stock or price field, so only the fields in the draft are checked.
 export function validateProduct(draft, categories) {
   const fields = {};
   const product = {};
@@ -16,20 +28,16 @@ export function validateProduct(draft, categories) {
     product[key] = value;
   }
   for (const [key, max] of [["stock", 1000000], ["warrantyMonths", 120]]) {
+    if (!(key in draft)) continue;
     const value = draft[key].trim();
     if (!/^\d+$/.test(value) || Number(value) > max) fields[key] = `Enter a whole number from 0 to ${max}.`;
     product[key] = Number(value);
   }
   for (const key of ["priceCents", "costCents"]) {
-    if (key === "costCents" && draft[key] === "") continue;
-    const value = draft[key].trim();
-    const [whole, fraction = ""] = value.split(".");
-    const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+    if (!(key in draft) || (key === "costCents" && draft[key] === "")) continue;
     const min = key === "priceCents" ? 1 : 0;
-    if (!/^\d+(\.\d{1,2})?$/.test(value) || cents < min || cents > 100000000) {
-      fields[key] = `Enter $${min ? "0.01" : "0"} to $1,000,000 with up to two decimal places.`;
-    }
-    product[key] = cents;
+    product[key] = parseUsd(draft[key], min);
+    if (product[key] === null) fields[key] = priceRule(min);
   }
   if (!categories.some(({ slug }) => slug === draft.categorySlug)) fields.categorySlug = "Choose an existing category.";
   product.categorySlug = draft.categorySlug;

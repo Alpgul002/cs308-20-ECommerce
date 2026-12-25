@@ -4,10 +4,23 @@ import { fetchJson } from "./api.js";
 import { formatPrice } from "./cart.js";
 import ProductArt from "./ProductArt.jsx";
 import "./inventory.css";
+import ProductChangeDialog from "./ProductChangeDialog.jsx";
 import ProductRemovalDialog from "./ProductRemovalDialog.jsx";
 import ProductCreationForm from "./ProductCreationForm.jsx";
 
-function InventoryTable({ products, onRemove }) {
+// PDF items 11 and 12: the product manager runs the stock, the sales manager sets the prices.
+const MODES = {
+  inventory: {
+    role: "product_manager", eyebrow: "PRODUCT MANAGER", title: "Inventory",
+    denied: "Only product managers can view inventory."
+  },
+  prices: {
+    role: "sales_manager", eyebrow: "SALES MANAGER", title: "Prices",
+    denied: "Only sales managers can change prices."
+  }
+};
+
+function InventoryTable({ products, actions, disabled }) {
   return (
     <table className="inventory-table" aria-label="Inventory products">
       <thead>
@@ -31,9 +44,13 @@ function InventoryTable({ products, onRemove }) {
               </span>
             </td>
             <td data-label="Actions">
-              <button type="button" className="remove-product" disabled={!onRemove}
-                aria-label={`Remove product ${product.name} (${product.id})`}
-                onClick={(event) => onRemove(product, event.currentTarget)}>Remove product</button>
+              <div className="inventory-actions">
+                {actions.map(({ label, danger, run }) => (
+                  <button key={label} type="button" className={danger ? "remove-product" : "edit-product"} disabled={disabled}
+                    aria-label={`${label} ${product.name} (${product.id})`}
+                    onClick={(event) => run(product, event.currentTarget)}>{label}</button>
+                ))}
+              </div>
             </td>
           </tr>
         ))}
@@ -42,7 +59,7 @@ function InventoryTable({ products, onRemove }) {
   );
 }
 
-function InventoryList({ products, categories, initialSearch, onRemove, children }) {
+function InventoryList({ products, categories, initialSearch, actions, disabled, children }) {
   const [search, setSearch] = useState(initialSearch);
   const [category, setCategory] = useState("");
   const [availability, setAvailability] = useState("");
@@ -83,48 +100,73 @@ function InventoryList({ products, categories, initialSearch, onRemove, children
         </p>
         {children}
       </div>
-      {matches.length > 0 && <InventoryTable products={matches} onRemove={onRemove} />}
+      {matches.length > 0 && <InventoryTable products={matches} actions={actions} disabled={disabled} />}
     </>
   );
 }
 
-export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
-  const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState(null);
+export default function InventoryPage({ mode = "inventory", onBack, onSignIn, onCatalogChange }) {
+  const { role, eyebrow, title, denied } = MODES[mode];
+  // The open form: {} adds a product, { product } edits one.
+  const [form, setForm] = useState(null);
   const [selection, setSelection] = useState(null);
-  const [removal, setRemoval] = useState(null);
+  // What the last action did: { text, problem, createdId }.
+  const [result, setResult] = useState(null);
   const addButton = useRef(null);
   const heading = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({ loading: true });
 
   useEffect(() => {
-    if (!creating && addButton.current) addButton.current.focus();
-  }, [creating]);
+    if (!form && addButton.current) addButton.current.focus();
+  }, [form]);
+
+  function closeDialog() {
+    selection.trigger.focus();
+    setSelection(null);
+  }
 
   function handleCreated({ id, name }) {
-    setCreating(false);
-    setRemoval(null);
-    setCreated({ id, name });
+    setForm(null);
+    setResult({ text: `Created ${name} (${id}).`, createdId: id });
     setState({ loading: true });
     setAttempt((value) => value + 1);
     onCatalogChange?.();
   }
 
-  function finishRemoval(confirmed) {
-    const { id, name } = selection.product;
+  // Shows the change at once and keeps the filters mounted while the authoritative list reloads.
+  function finishChange(result, update) {
+    setForm(null);
     setSelection(null);
-    setCreated(null);
-    setRemoval({ id, name, confirmed });
-    // Keep the filter controls mounted while the authoritative list reloads.
-    setState((current) => ({
-      ...current, refreshing: true, products: current.products.filter((item) => item.id !== id)
-    }));
+    setResult(result);
+    setState((current) => ({ ...current, refreshing: true, products: update(current.products) }));
     setAttempt((value) => value + 1);
     onCatalogChange?.();
   }
 
-  useEffect(() => { heading.current.focus(); }, [created, removal, state.denied, state.error]);
+  const without = (id) => (products) => products.filter((item) => item.id !== id);
+  const replacing = (product) => (products) => products.map((item) => item.id === product.id ? product : item);
+
+  function finishRemoval(confirmed) {
+    const { id, name } = selection.product;
+    finishChange(confirmed ? { text: `Removed ${name} (${id}).` }
+      : { text: `${name} (${id}) was already removed or could not be found.`, problem: true }, without(id));
+  }
+
+  function failAccess(error) {
+    setSelection(null);
+    setResult(null);
+    setState({ error, denied: error.status === 403 });
+  }
+
+  const open = (action) => (product, trigger) => setSelection({ action, product, trigger });
+  const actions = mode === "prices" ? [{ label: "Change price", run: open("price") }] : [
+    { label: "Change stock", run: open("stock") },
+    { label: "Edit details", run: (product) => setForm({ product }) },
+    { label: "Remove product", danger: true, run: open("remove") }
+  ];
+
+  useEffect(() => { heading.current.focus(); }, [result, state.denied, state.error]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -133,7 +175,7 @@ export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
       // Both catalog endpoints are public, so they cannot signal an expired session.
       const { user } = await fetchJson("/api/auth/me", { signal });
       if (signal.aborted) return;
-      if (user?.role !== "product_manager") {
+      if (user?.role !== role) {
         setState({ denied: true });
         return;
       }
@@ -147,38 +189,42 @@ export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
       if (!signal.aborted) setState({ error, denied: error.status === 403 });
     });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, role]);
 
   const expired = state.error?.status === 401;
   return (
     <main className="page-container inventory-page">
-      {!creating && <button type="button" className="login-back" onClick={onBack}>
+      {!form && <button type="button" className="login-back" onClick={onBack}>
         <ArrowLeft size={18} aria-hidden="true" /> Back to store
       </button>}
-      <p className="eyebrow">PRODUCT MANAGER</p>
-      <h1 ref={heading} tabIndex={-1}>{creating ? "Add product" : "Inventory"}</h1>
-      {state.categories?.length === 0 && <p>A category is required before products can be added.</p>}
-      {creating && <ProductCreationForm categories={state.categories} onCreated={handleCreated} onSignIn={onSignIn}
-        onCancel={() => setCreating(false)} />}
-      {selection && <ProductRemovalDialog product={selection.product}
-        onCancel={() => {
-          selection.trigger.focus();
-          setSelection(null);
-        }}
-        onResult={finishRemoval}
-        onAccessError={(error) => {
-          setSelection(null);
-          setCreated(null);
-          setRemoval(null);
-          setState({ error, denied: error.status === 403 });
-        }} />}
-      <div hidden={creating}>
-        {removal && (removal.confirmed
-          ? <p className="inventory-success" role="status">Removed {removal.name} ({removal.id}).</p>
-          : <p role="alert">{removal.name} ({removal.id}) was already removed or could not be found.</p>)}
-        {created && <p className="inventory-success" role="status">Created {created.name} ({created.id}).</p>}
+      <p className="eyebrow">{eyebrow}</p>
+      <h1 ref={heading} tabIndex={-1}>{form ? (form.product ? "Edit product" : "Add product") : title}</h1>
+      {mode === "inventory" && state.categories?.length === 0 && <p>A category is required before products can be added.</p>}
+      {form && <ProductCreationForm categories={state.categories} product={form.product} onSignIn={onSignIn}
+        onCreated={(saved) => form.product
+          ? finishChange({ text: `Saved ${saved.name} (${saved.id}).` }, replacing(saved)) : handleCreated(saved)}
+        onCancel={() => setForm(null)} />}
+      {selection?.action === "remove" && <ProductRemovalDialog product={selection.product}
+        onCancel={closeDialog} onResult={finishRemoval} onAccessError={failAccess} />}
+      {(selection?.action === "stock" || selection?.action === "price") && (
+        <ProductChangeDialog product={selection.product} field={selection.action}
+          onCancel={closeDialog}
+          onSaved={(saved) => finishChange({
+            text: selection.action === "price"
+              ? `${saved.name} (${saved.id}) now costs ${formatPrice(saved.priceCents)}.`
+              : `${saved.name} (${saved.id}) now has ${saved.stock} in stock.`
+          }, replacing(saved))}
+          onMissing={() => finishRemoval(false)}
+          onUnconfirmed={() => finishChange({
+            text: `The change to ${selection.product.name} could not be confirmed. Check the list before trying again.`, problem: true
+          }, (products) => products)}
+          onAccessError={failAccess} />
+      )}
+      <div hidden={Boolean(form)}>
+        {result && (result.problem ? <p role="alert">{result.text}</p>
+          : <p className="inventory-success" role="status">{result.text}</p>)}
         {state.loading ? <p role="status">Loading inventory…</p>
-          : state.denied ? <p role="alert">Only product managers can view inventory.</p>
+          : state.denied ? <p role="alert">{denied}</p>
           : state.error ? (
             <div className="inventory-error">
               <p role="alert">{expired ? "Your session expired." : "Could not load inventory. Please try again."}</p>
@@ -189,10 +235,10 @@ export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
                 <RotateCw size={14} aria-hidden="true" /> {expired ? "Sign in again" : "Retry"}
               </button>
             </div>
-          ) : <InventoryList products={state.products} categories={state.categories} initialSearch={created?.id ?? ""}
-            onRemove={state.refreshing ? null : (product, trigger) => setSelection({ product, trigger })}>
-            <button type="button" className="primary-button" ref={addButton}
-              disabled={state.refreshing || !state.categories.length} onClick={() => setCreating(true)}>Add product</button>
+          ) : <InventoryList products={state.products} categories={state.categories} initialSearch={result?.createdId ?? ""}
+            actions={actions} disabled={state.refreshing}>
+            {mode === "inventory" && <button type="button" className="primary-button" ref={addButton}
+              disabled={state.refreshing || !state.categories.length} onClick={() => setForm({})}>Add product</button>}
           </InventoryList>}
       </div>
     </main>

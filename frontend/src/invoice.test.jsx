@@ -106,7 +106,7 @@ describe("invoice view", () => {
     await render(<OrderHistory />);
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/orders"]);
     const [first, unpaid, other] = container.querySelectorAll("article");
-    expect(unpaid.querySelector("button")).toBeNull();
+    expect(unpaid.textContent).not.toContain("View invoice");
     await click("View invoice", first);
     expect(first.querySelector('[role="alert"]').textContent).toContain("Could not load");
     await click("View invoice", other);
