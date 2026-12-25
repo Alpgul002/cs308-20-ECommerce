@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchJson } from "./api.js";
 
 export const DEFAULT_FILTERS = { search: "", category: "all", sort: "popular", minPrice: "", maxPrice: "", inStock: false };
@@ -7,7 +7,7 @@ export function readLocation() {
   const params = new URLSearchParams(window.location.search);
   const filters = Object.fromEntries(Object.entries(DEFAULT_FILTERS).map(([key, value]) =>
     [key, key === "inStock" ? params.get(key) === "true" : params.get(key) ?? value]));
-  return { filters, productId: params.get("product") };
+  return { path: window.location.pathname.replace(/\/+$/, "") || "/", filters, productId: params.get("product") };
 }
 
 export function useStoreLocation() {
@@ -16,6 +16,14 @@ export function useStoreLocation() {
     const onPop = () => setLocation(readLocation());
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const navigate = useCallback((path, { replace = false } = {}) => {
+    const url = new URL(window.location.href);
+    if (url.pathname === path && !url.hash) return;
+    url.pathname = path;
+    url.hash = "";
+    window.history[replace ? "replaceState" : "pushState"]({}, "", url);
+    setLocation(readLocation());
   }, []);
   function write(next, push) {
     const url = new URL(window.location.href);
@@ -27,10 +35,11 @@ export function useStoreLocation() {
     else url.searchParams.delete("product");
     if (push) url.hash = "";
     window.history[push ? "pushState" : "replaceState"]({}, "", url);
-    setLocation(next);
+    setLocation(readLocation());
   }
   return {
     ...location,
+    navigate,
     setFilters: (update) => write({ ...location, filters: { ...location.filters, ...update } }, false),
     openProduct: (productId) => write({ ...location, productId }, true)
   };

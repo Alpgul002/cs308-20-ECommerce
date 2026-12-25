@@ -3,7 +3,7 @@ import OrderHistory from "./OrderHistory.jsx";
 import SavedAddresses, { useSavedAddresses } from "./SavedAddresses.jsx";
 import { ArrowLeft, LogOut, Mail, UserRound } from "lucide-react";
 
-export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrders }) {
+export default function ProfilePage({ user, onBack, onLogout, onSignIn, onOrders, focusOrders }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const book = useSavedAddresses(user.role === "customer");
@@ -37,7 +37,11 @@ export default function ProfilePage({ user, onBack, onLogout, onSignIn, focusOrd
             {user.role === "customer" && (
               <div className="profile-shortcuts">
                 <a className="order-history-link" href="#saved-addresses">Saved addresses</a>
-                <a className="order-history-link" href="#my-orders">View my orders</a>
+                <a className="order-history-link" href={focusOrders ? "#my-orders" : "/orders"} onClick={(event) => {
+                  if (focusOrders || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  onOrders();
+                }}>View my orders</a>
               </div>
             )}
           </div>

@@ -18,6 +18,7 @@ import CheckoutPage from "./CheckoutPage.jsx";
 import OrderConfirmationPage, { confirmationDetails } from "./OrderConfirmationPage.jsx";
 import PaymentPage from "./PaymentPage.jsx";
 import { pendingAttempt, finishAttempt } from "./checkoutAttempt.js";
+import { readCheckoutDraft, storeCheckoutDraft } from "./checkoutDraft.js";
 import { fetchJson, sendJson } from "./api.js";
 import {
   STORAGE_KEY, addItem, countItems, formatPrice, normalizeCart, subtotalCents
@@ -235,13 +236,34 @@ function CartDrawer({
   );
 }
 
+function RouteNotice({ children, error = false }) {
+  return (
+    <main className="checkout-page">
+      <div className="page-container checkout-shell">
+        <div className={error ? "checkout-state checkout-state--error" : "checkout-state"}
+          role={error ? "alert" : "status"}>
+          {children}
+        </div>
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
-  const { filters, setFilters, productId: details, openProduct } = useStoreLocation();
+  const { path, filters, setFilters, productId, openProduct, navigate } = useStoreLocation();
+  const details = path === "/" ? productId : null;
+  const checkoutOpen = path === "/checkout";
+  const paymentOpen = path === "/checkout/payment";
+  const ordersOpen = path === "/orders";
+  const orderId = path.match(/^\/orders\/([1-9]\d{0,9})$/)?.[1];
+  const managerPage = path.startsWith("/manager/") ? path.slice("/manager/".length) : null;
+  const customerRoute = checkoutOpen || paymentOpen || ordersOpen || Boolean(orderId);
+  const protectedRoute = customerRoute || Boolean(managerPage);
   const { search, category, sort, minPrice, maxPrice, inStock } = filters;
   const setSearch = (value) => setFilters({ search: value });
   const setCategory = (value) => setFilters({ category: value });
@@ -258,12 +280,15 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [authScreen, setAuthScreen] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [managerPage, setManagerPage] = useState(null);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutDraft, setCheckoutDraft] = useState(null);
-  const [paymentOpen, setPaymentOpen] = useState(false);
-  const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [user, setUser] = useState(null);
+  const [accountReady, setAccountReady] = useState(false);
+  const [accountError, setAccountError] = useState(false);
+  const [orderRetry, setOrderRetry] = useState(0);
+  const orderResult = useRemote(user?.role === "customer" && orderId && !authScreen
+    ? `/api/orders/${orderId}` : null, `${user?.id}:${orderRetry}`);
+  const deliveryDraft = user?.role === "customer" && (checkoutOpen || paymentOpen)
+    ? checkoutDraft ?? readCheckoutDraft(user.id) : null;
   const [cartAdjustments, setCartAdjustments] = useState([]);
   const [toast, setToast] = useState("");
   const cartStartup = useRef(null);
@@ -308,9 +333,12 @@ export default function App() {
       setUser(user);
       setCart(items);
     }).catch((error) => {
-      if (active) setToast(error.message);
+      if (!active) return;
+      setAccountError(true);
+      setToast(error.message);
     }).finally(() => {
       if (!active) return;
+      setAccountReady(true);
       cartRequest.current = false;
       setCartBusy(false);
     });
@@ -326,12 +354,10 @@ export default function App() {
       try {
         const { user: current } = await fetchJson("/api/auth/me");
         if (!active || (current.id === user.id && current.role === user.role)) return;
-        setManagerPage(null);
+        if (protectedRoute) navigate("/", { replace: true });
         setProfileOpen(false);
-        setCheckoutOpen(false);
-        setPaymentOpen(false);
+        storeCheckoutDraft(user.id, null);
         setCheckoutDraft(null);
-        setConfirmedOrder(null);
         setCartAdjustments([]);
         setUser(current);
         refreshCart();
@@ -344,7 +370,7 @@ export default function App() {
       active = false;
       window.removeEventListener("focus", checkSession);
     };
-  }, [user, authScreen, checkoutOpen, paymentOpen]);
+  }, [user, authScreen, protectedRoute, paymentOpen, navigate]);
 
   // Another tab can change the same bag, so read it again when the customer returns to this one.
   useEffect(() => {
@@ -369,10 +395,9 @@ export default function App() {
         if (controller.signal.aborted || pendingAttempt(userId) !== key) return;
         finishAttempt(userId, key);
         if (result.outcome === "approved") {
-          setConfirmedOrder(confirmationDetails(result.order));
-          setCheckoutOpen(false);
-          setPaymentOpen(false);
+          storeCheckoutDraft(userId, null);
           setCheckoutDraft(null);
+          navigate(`/orders/${result.order.id}`, { replace: true });
           setCartOpen(false);
           setRetry((revision) => revision + 1);
           refreshCart();
@@ -386,7 +411,13 @@ export default function App() {
         }
       });
     return () => controller.abort();
-  }, [user?.id, user?.role]);
+  }, [user?.id, user?.role, navigate]);
+
+  useEffect(() => {
+    if (paymentOpen && user?.role === "customer" && !deliveryDraft) {
+      navigate("/checkout", { replace: true });
+    }
+  }, [paymentOpen, user?.role, deliveryDraft, navigate]);
 
   useEffect(() => {
     if (!toast) return;
@@ -478,8 +509,9 @@ export default function App() {
 
   async function handleLogout() {
     await fetchJson("/api/auth/logout", { method: "POST", credentials: "include" });
+    storeCheckoutDraft(user.id, null);
+    if (protectedRoute) navigate("/", { replace: true });
     setUser(null);
-    setManagerPage(null);
     setCartAdjustments([]);
     setCheckoutDraft(null);
     await refreshCart();
@@ -502,25 +534,23 @@ export default function App() {
       return;
     }
 
-    setCheckoutOpen(true);
+    navigate("/checkout");
   }
 
   function cancelAuthentication() {
     if (resumeCheckout.current) setCartOpen(true);
     resumeCheckout.current = false;
-    if (profileOpen || managerPage) {
+    if (protectedRoute) navigate("/", { replace: true });
+    if (profileOpen || ordersOpen || managerPage) {
       setProfileOpen(false);
-      setManagerPage(null);
       refreshCart();
     }
     setAuthScreen(null);
   }
 
   function recoverSession() {
-    resumeCheckout.current = checkoutOpen || paymentOpen;
-    setCheckoutOpen(false);
-    setPaymentOpen(false);
-    setConfirmedOrder(null);
+    if (paymentOpen) navigate("/checkout", { replace: true });
+    if (user) storeCheckoutDraft(user.id, null);
     setUser(null);
     setCartAdjustments([]);
     setCheckoutDraft(null);
@@ -532,7 +562,7 @@ export default function App() {
   async function finishAuthentication({ user: signedInUser, cartAdjustments = [] }, registration = false) {
     setCartAdjustments(cartAdjustments);
     setUser(signedInUser);
-    if (!workspaceScreen(signedInUser.role, managerPage)) setManagerPage(null);
+    setAccountError(false);
     if (registration) {
       setProfileOpen(false);
       setDetails(null);
@@ -549,7 +579,7 @@ export default function App() {
     }
 
     if (shouldResume && signedInUser.role === "customer") {
-      setCheckoutOpen(true);
+      navigate("/checkout");
     } else if (shouldResume) {
       setCartOpen(true);
       setToast("Sign in with a customer account to check out.");
@@ -561,6 +591,18 @@ export default function App() {
   const cartMergeNotice = <CartMergeNotice adjustments={cartAdjustments}
     onDismiss={() => setCartAdjustments([])} />;
   const featured = products.find((product) => product.id === "p-101") || products[0];
+  const WorkspaceScreen = workspaceScreen(user?.role, managerPage);
+  if (protectedRoute && !accountReady) {
+    return <RouteNotice>Checking your account…</RouteNotice>;
+  }
+  if (protectedRoute && accountError && !authScreen) {
+    return (
+      <RouteNotice error>
+        <p>Your account could not be loaded.</p>
+        <button type="button" className="outline-button" onClick={() => window.location.reload()}>Try again</button>
+      </RouteNotice>
+    );
+  }
   if (authScreen === "register") {
     return (
       <RegistrationPage
@@ -573,7 +615,7 @@ export default function App() {
       />
     );
   }
-  if (authScreen === "sign-in") {
+  if (authScreen === "sign-in" || (protectedRoute && !user)) {
     return (
       <LoginPage
         onBack={cancelAuthentication}
@@ -585,55 +627,67 @@ export default function App() {
       />
     );
   }
-  if (confirmedOrder && user?.role === "customer") {
+  if ((customerRoute && user.role !== "customer") || (managerPage && !WorkspaceScreen)) {
     return (
-      <OrderConfirmationPage key={confirmedOrder.id} order={confirmedOrder}
-        onDone={() => setConfirmedOrder(null)}
-        onMyOrders={() => {
-          setConfirmedOrder(null);
-          setProfileOpen("orders");
-        }}
-        onSignIn={() => {
-          setConfirmedOrder(null);
-          setProfileOpen("orders");
-          recoverSession();
-        }}
+      <RouteNotice error>
+        <p>This page is unavailable for your account.</p>
+        <button type="button" className="outline-button" onClick={() => navigate("/", { replace: true })}>Back to store</button>
+      </RouteNotice>
+    );
+  }
+  if (orderId) {
+    if (orderResult.loading) return <RouteNotice>Loading your order…</RouteNotice>;
+    if (orderResult.error) {
+      const status = orderResult.error.status;
+      return (
+        <RouteNotice error>
+          <p>{status === 404 ? "Order not found." : "Your order could not be loaded."}</p>
+          {status === 401 && <button type="button" className="outline-button" onClick={recoverSession}>Sign in again</button>}
+          {status !== 401 && status !== 404 && (
+            <button type="button" className="outline-button" onClick={() => setOrderRetry((count) => count + 1)}>Try again</button>
+          )}
+          <button type="button" className="outline-button" onClick={() => navigate("/orders")}>My orders</button>
+        </RouteNotice>
+      );
+    }
+    return (
+      <OrderConfirmationPage key={orderId} order={confirmationDetails(orderResult.data.order)}
+        onDone={() => navigate("/")}
+        onMyOrders={() => navigate("/orders")}
+        onSignIn={recoverSession}
       />
     );
   }
-  if (paymentOpen && checkoutDraft && user?.role === "customer") {
+  if (paymentOpen) {
+    if (!deliveryDraft) return <RouteNotice>Returning to delivery review…</RouteNotice>;
     return (
       <PaymentPage
+        key={user.id}
         userId={user.id}
-        draft={checkoutDraft}
+        draft={deliveryDraft}
         onBack={() => {
           setRetry((revision) => revision + 1);
-          setPaymentOpen(false);
-          setCheckoutOpen(true);
+          navigate("/checkout", { replace: true });
         }}
         onCancel={() => {
-          setPaymentOpen(false);
+          storeCheckoutDraft(user.id, null);
+          setCheckoutDraft(null);
+          navigate("/", { replace: true });
           setCartOpen(true);
           refreshCart();
         }}
-        onSignIn={() => {
-          setPaymentOpen(false);
-          setCheckoutDraft(null);
-          setUser(null);
-          resumeCheckout.current = true;
-          setAuthScreen("sign-in");
-        }}
+        onSignIn={recoverSession}
         onSuccess={(order) => {
-          setPaymentOpen(false);
+          storeCheckoutDraft(user.id, null);
           setCheckoutDraft(null);
-          setConfirmedOrder(confirmationDetails(order));
+          navigate(`/orders/${order.id}`, { replace: true });
           setRetry((current) => current + 1);
           refreshCart();
         }}
       />
     );
   }
-  if (checkoutOpen && user?.role === "customer") {
+  if (checkoutOpen) {
     return (
       <CheckoutPage
         user={user}
@@ -641,35 +695,40 @@ export default function App() {
         productsById={productsById}
         cartNotice={cartMergeNotice}
         onQuote={updateBagFromQuote}
-        initialAddressId={checkoutDraft?.deliveryAddressId}
-        initialInvoice={checkoutDraft?.invoice}
+        initialAddressId={deliveryDraft?.deliveryAddressId}
+        initialInvoice={deliveryDraft?.invoice}
         onSignIn={recoverSession}
         onBack={(deliveryAddressId, invoice) => {
+          storeCheckoutDraft(user.id, null);
           setCheckoutDraft({ deliveryAddressId, invoice });
-          setCheckoutOpen(false);
+          navigate("/", { replace: true });
           setCartOpen(true);
         }}
         onContinue={(draft) => {
+          storeCheckoutDraft(user.id, draft);
           setCheckoutDraft(draft);
-          setCheckoutOpen(false);
-          setPaymentOpen(true);
+          navigate("/checkout/payment");
         }}
       />
     );
   }
-  const WorkspaceScreen = workspaceScreen(user?.role, managerPage);
   if (WorkspaceScreen) {
-    return <WorkspaceScreen key={user.id} onBack={() => setManagerPage(null)} onSignIn={recoverSession}
+    return <WorkspaceScreen key={user.id} onBack={() => navigate("/")} onSignIn={recoverSession}
       onCatalogChange={() => setRetry((revision) => revision + 1)} />;
   }
-  if (profileOpen && user) {
+  if ((profileOpen || ordersOpen) && user) {
     return (
       <ProfilePage
+        key={user.id}
         user={user}
-        onBack={() => setProfileOpen(false)}
+        onBack={() => {
+          setProfileOpen(false);
+          if (ordersOpen) navigate("/");
+        }}
         onLogout={handleLogout}
         onSignIn={recoverSession}
-        focusOrders={profileOpen === "orders"}
+        onOrders={() => navigate("/orders")}
+        focusOrders={ordersOpen}
       />
     );
   }
@@ -716,7 +775,8 @@ export default function App() {
             </button>
           </div>
         </div>
-        <RoleNavigation role={user?.role} onOpen={setManagerPage} onOrders={() => setProfileOpen("orders")} />
+        <RoleNavigation role={user?.role} onOpen={(page) => navigate(`/manager/${page}`)}
+          onOrders={() => navigate("/orders")} />
       </header>
 
       <main id="top">
