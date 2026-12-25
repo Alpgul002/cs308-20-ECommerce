@@ -55,3 +55,33 @@
   .inventory-table tbody td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; text-align: right; }
   .inventory-table td::before { content: attr(data-label); color: #635d79; font-size: 13px; }
 }
+
+.remove-product {
+  background: #fff;
+  color: #a12c40;
+  border: 1px solid #e9bac2;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 750;
+  min-height: 42px;
+  padding: 10px 12px;
+}
+.remove-product:hover:not(:disabled) { background: #fff0f2; }
+.removal-dialog {
+  width: min(440px, calc(100% - 32px));
+  padding: clamp(20px, 5vw, 30px);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: 0 20px 64px #251d4033;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.removal-dialog::backdrop { background: #251d4080; }
+.removal-dialog h2 { letter-spacing: -.03em; margin-bottom: 16px; }
+.removal-dialog p { font-size: 15px; line-height: 1.55; color: #534e68; }
+.inventory-page [role=alert] { overflow-wrap: anywhere; }
+.removal-dialog [role=alert] { color: #992d30; }
+.removal-actions { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.removal-actions .remove-product { background: #ad2941; color: white; border-color: transparent; }
+.removal-actions .remove-product:hover:not(:disabled) { background: #891c30; }
+.removal-actions button:disabled { opacity: .65; }

@@ -4,13 +4,14 @@ import { fetchJson } from "./api.js";
 import { formatPrice } from "./cart.js";
 import ProductArt from "./ProductArt.jsx";
 import "./inventory.css";
+import ProductRemovalDialog from "./ProductRemovalDialog.jsx";
 import ProductCreationForm from "./ProductCreationForm.jsx";
 
-function InventoryTable({ products }) {
+function InventoryTable({ products, onRemove }) {
   return (
     <table className="inventory-table" aria-label="Inventory products">
       <thead>
-        <tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Availability</th></tr>
+        <tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Availability</th><th>Actions</th></tr>
       </thead>
       <tbody>
         {products.map((product) => (
@@ -29,6 +30,11 @@ function InventoryTable({ products }) {
                 {product.stock ? "In stock" : "Out of stock"}
               </span>
             </td>
+            <td data-label="Actions">
+              <button type="button" className="remove-product" disabled={!onRemove}
+                aria-label={`Remove product ${product.name} (${product.id})`}
+                onClick={(event) => onRemove(product, event.currentTarget)}>Remove product</button>
+            </td>
           </tr>
         ))}
       </tbody>
@@ -36,7 +42,7 @@ function InventoryTable({ products }) {
   );
 }
 
-function InventoryList({ products, categories, initialSearch, children }) {
+function InventoryList({ products, categories, initialSearch, onRemove, children }) {
   const [search, setSearch] = useState(initialSearch);
   const [category, setCategory] = useState("");
   const [availability, setAvailability] = useState("");
@@ -77,7 +83,7 @@ function InventoryList({ products, categories, initialSearch, children }) {
         </p>
         {children}
       </div>
-      {matches.length > 0 && <InventoryTable products={matches} />}
+      {matches.length > 0 && <InventoryTable products={matches} onRemove={onRemove} />}
     </>
   );
 }
@@ -85,6 +91,8 @@ function InventoryList({ products, categories, initialSearch, children }) {
 export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState(null);
+  const [selection, setSelection] = useState(null);
+  const [removal, setRemoval] = useState(null);
   const addButton = useRef(null);
   const heading = useRef(null);
   const [attempt, setAttempt] = useState(0);
@@ -96,13 +104,27 @@ export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
 
   function handleCreated({ id, name }) {
     setCreating(false);
+    setRemoval(null);
     setCreated({ id, name });
     setState({ loading: true });
     setAttempt((value) => value + 1);
     onCatalogChange?.();
   }
 
-  useEffect(() => { heading.current.focus(); }, [created]);
+  function finishRemoval(confirmed) {
+    const { id, name } = selection.product;
+    setSelection(null);
+    setCreated(null);
+    setRemoval({ id, name, confirmed });
+    // Keep the filter controls mounted while the authoritative list reloads.
+    setState((current) => ({
+      ...current, refreshing: true, products: current.products.filter((item) => item.id !== id)
+    }));
+    setAttempt((value) => value + 1);
+    onCatalogChange?.();
+  }
+
+  useEffect(() => { heading.current.focus(); }, [created, removal, state.denied, state.error]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -138,7 +160,22 @@ export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
       {state.categories?.length === 0 && <p>A category is required before products can be added.</p>}
       {creating && <ProductCreationForm categories={state.categories} onCreated={handleCreated} onSignIn={onSignIn}
         onCancel={() => setCreating(false)} />}
+      {selection && <ProductRemovalDialog product={selection.product}
+        onCancel={() => {
+          selection.trigger.focus();
+          setSelection(null);
+        }}
+        onResult={finishRemoval}
+        onAccessError={(error) => {
+          setSelection(null);
+          setCreated(null);
+          setRemoval(null);
+          setState({ error, denied: error.status === 403 });
+        }} />}
       <div hidden={creating}>
+        {removal && (removal.confirmed
+          ? <p className="inventory-success" role="status">Removed {removal.name} ({removal.id}).</p>
+          : <p role="alert">{removal.name} ({removal.id}) was already removed or could not be found.</p>)}
         {created && <p className="inventory-success" role="status">Created {created.name} ({created.id}).</p>}
         {state.loading ? <p role="status">Loading inventory…</p>
           : state.denied ? <p role="alert">Only product managers can view inventory.</p>
@@ -152,9 +189,10 @@ export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
                 <RotateCw size={14} aria-hidden="true" /> {expired ? "Sign in again" : "Retry"}
               </button>
             </div>
-          ) : <InventoryList products={state.products} categories={state.categories} initialSearch={created?.id ?? ""}>
+          ) : <InventoryList products={state.products} categories={state.categories} initialSearch={created?.id ?? ""}
+            onRemove={state.refreshing ? null : (product, trigger) => setSelection({ product, trigger })}>
             <button type="button" className="primary-button" ref={addButton}
-              disabled={!state.categories.length} onClick={() => setCreating(true)}>Add product</button>
+              disabled={state.refreshing || !state.categories.length} onClick={() => setCreating(true)}>Add product</button>
           </InventoryList>}
       </div>
     </main>
