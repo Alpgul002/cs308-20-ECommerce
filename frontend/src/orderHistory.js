@@ -21,6 +21,7 @@ export function deliveryStatusLabel(status) {
     case "processing": return "Processing";
     case "in-transit": return "In transit";
     case "delivered": return "Delivered";
+    case "cancelled": return "Cancelled";
     default: return "Status unavailable";
   }
 }

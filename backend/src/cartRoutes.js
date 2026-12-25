@@ -4,6 +4,8 @@ import { getProduct, isValidCartInput } from "./catalog.js";
 import { HttpError } from "./errors.js";
 
 import { GUEST_CART_COOKIE } from "./middleware.js";
+// The guest cookie lives this long and is never renewed, so an older guest cart is unreachable.
+const GUEST_CART_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 
 function guestCart(db, req) {
@@ -99,7 +101,7 @@ export function mergeGuestCart(db, req, userId) {
     if (account) {
       db.prepare("DELETE FROM carts WHERE id = ?").run(guest.id);
     } else {
-      db.prepare("UPDATE carts SET user_id = ?, guest_hash = NULL WHERE id = ?").run(userId, guest.id);
+      db.prepare("UPDATE carts SET user_id = ?, guest_hash = NULL, expires_at = NULL WHERE id = ?").run(userId, guest.id);
     }
     return adjustments;
   }).immediate();
@@ -107,7 +109,7 @@ export function mergeGuestCart(db, req, userId) {
 
 export function createCartRouter(db, cookieSecure) {
   const router = Router();
-  const cookieOptions = { httpOnly: true, sameSite: "lax", secure: cookieSecure, path: "/", maxAge: 30 * 86400000 };
+  const cookieOptions = { httpOnly: true, sameSite: "lax", secure: cookieSecure, path: "/", maxAge: GUEST_CART_TTL_MS };
   const findCart = (req) => req.user ? accountCart(db, req.user.id) : guestCart(db, req);
 
   function mutate(req, res, update) {
@@ -116,8 +118,14 @@ export function createCartRouter(db, cookieSecure) {
       let cart = findCart(req);
       if (!cart && req.user) cart = createAccountCart(db, req.user.id);
       if (!cart) {
+        const now = Date.now();
+        // Cleaning up when a guest cart is created means the table cannot grow without being cleaned.
+        db.prepare("DELETE FROM carts WHERE expires_at <= ?").run(now);
         token = randomBytes(32).toString("hex");
-        cart = { id: db.prepare("INSERT INTO carts (guest_hash) VALUES (?)").run(hash(token)).lastInsertRowid };
+        cart = {
+          id: db.prepare("INSERT INTO carts (guest_hash, expires_at) VALUES (?, ?)")
+            .run(hash(token), now + GUEST_CART_TTL_MS).lastInsertRowid
+        };
       }
       update(cart);
       return cartItems(db, cart);

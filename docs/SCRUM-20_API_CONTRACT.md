@@ -217,7 +217,7 @@ POST `/orders/1/invoice/email/retry` uses invoice access rules and returns 202 w
 `delivery` object. Only a failed job can be requeued. Other job states return 409. SMTP
 configuration and status semantics are in [S3_CHECKOUT_ORDERS_API.md](S3_CHECKOUT_ORDERS_API.md).
 
-`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`; checkout creates `processing`. Product managers advance the status through the deliveries routes in section 8. The order also exposes nullable `inTransitAt` and `deliveredAt` timestamps.
+`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`, `cancelled` (no route cancels an order yet); checkout creates `processing`. Product managers advance the status through the deliveries routes in section 8. The order also exposes nullable `inTransitAt` and `deliveredAt` timestamps.
 
 Invoice response example:
 
@@ -354,7 +354,7 @@ Both routes require the `product_manager` role. Guests receive 401 and other rol
 
 The record includes `deliveryId`, `orderId`, `customer` (ID, name and email), address, items with quantities, total cents, current and next status, completion flag and timestamps. The list places processing deliveries first, followed by in-transit and delivered. Within each group it orders by creation time and ID.
 
-The two allowed steps are `processing → in-transit → delivered`. A 409 returns `code: "invalid_transition"`, `reason`, `currentStatus` and `allowedNext`. A completed delivery has a null next status. The manager and the customer read the same order.
+The two allowed steps are `processing → in-transit → delivered`. A 409 returns `code: "invalid_transition"`, `reason`, `currentStatus` and `allowedNext`. Cancelled orders are not in the list; moving one returns 409 with reason `order_cancelled`. A completed delivery has a null next status. The manager and the customer read the same order.
 
 ## 9. Schema and review
 

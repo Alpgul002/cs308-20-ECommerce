@@ -28,3 +28,33 @@ export function addCheckoutColumns(db) {
     );
   `);
 }
+
+// Migration 14, part 1: orders can be cancelled. SQLite cannot edit a CHECK, and rebuilding the
+// table would drop it, which cascades into invoice_email_jobs. Swapping only the status column
+// leaves every order row and everything that points at it alone.
+export function addOrderCancellation(db) {
+  db.exec(`
+    ALTER TABLE orders ADD COLUMN new_status TEXT NOT NULL DEFAULT 'processing'
+      CHECK (new_status IN ('processing', 'in-transit', 'delivered', 'cancelled'));
+    UPDATE orders SET new_status = status;
+    DROP INDEX idx_orders_status;
+    ALTER TABLE orders DROP COLUMN status;
+    ALTER TABLE orders RENAME COLUMN new_status TO status;
+    CREATE INDEX idx_orders_status ON orders(status);
+    ALTER TABLE orders ADD COLUMN cancelled_at TEXT
+      CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL));
+  `);
+}
+
+// Migration 14, part 2: the cost at the time of sale, so a later cost change never rewrites the
+// profit of old orders (PDF item 11). No API could change a cost before this migration, so the
+// product's current cost is also what it was when these orders were placed.
+export function addItemCost(db) {
+  db.exec(`
+    ALTER TABLE order_items ADD COLUMN unit_cost_cents INTEGER
+      CHECK (unit_cost_cents IS NULL OR unit_cost_cents >= 0);
+    UPDATE order_items SET unit_cost_cents = (
+      SELECT COALESCE(p.cost_cents, order_items.unit_price_cents / 2) FROM products p WHERE p.id = order_items.product_id
+    );
+  `);
+}

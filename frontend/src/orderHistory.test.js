@@ -53,6 +53,7 @@ describe("delivery status", () => {
     ["processing", "Processing"],
     ["in-transit", "In transit"],
     ["delivered", "Delivered"],
+    ["cancelled", "Cancelled"],
     [null, "Status unavailable"]
   ])("displays %s as %s", (status, label) => {
     expect(deliveryStatusLabel(status)).toBe(label);

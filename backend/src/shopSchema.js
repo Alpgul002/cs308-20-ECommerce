@@ -55,3 +55,14 @@ export function createShopTables(db) {
     );
   `);
 }
+
+// Migration 15: when an abandoned guest cart may be deleted. Account carts keep NULL and stay.
+// The age of existing guest carts is unknown, so each gets one more full cookie lifetime.
+export function addGuestCartExpiry(db) {
+  db.exec(`
+    ALTER TABLE carts ADD COLUMN expires_at INTEGER;
+    UPDATE carts SET expires_at = (CAST(strftime('%s', 'now') AS INTEGER) + 30 * 86400) * 1000
+      WHERE guest_hash IS NOT NULL;
+    CREATE INDEX idx_carts_expires ON carts(expires_at) WHERE expires_at IS NOT NULL;
+  `);
+}

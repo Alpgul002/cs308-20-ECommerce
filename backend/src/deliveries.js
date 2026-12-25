@@ -1,5 +1,5 @@
 import { HttpError } from "./errors.js";
-import { ORDER_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "./deliveryStatus.js";
+import { CANCELLED, DELIVERY_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "./deliveryStatus.js";
 
 // Migration 9: when the order left the warehouse and when it was delivered.
 export function addDeliveryTimestamps(db) {
@@ -46,14 +46,16 @@ export function listDeliveries(db, { status } = {}) {
   return db.prepare(`
     SELECT ${DELIVERY_COLUMNS}
     FROM orders o JOIN users u ON u.id = o.user_id
-    WHERE ${PAID} ${filter}
+    WHERE ${PAID} AND o.status <> '${CANCELLED}' ${filter}
     ORDER BY CASE o.status WHEN 'processing' THEN 0 WHEN 'in-transit' THEN 1 ELSE 2 END, o.created_at, o.id
   `).all(...(status ? [status] : [])).map((row) => toDelivery(db, row));
 }
 
+// A cancelled order is found too, so a manager with an old screen learns why it cannot move.
 function findDelivery(db, orderId) {
   const row = db.prepare(`
-    SELECT ${DELIVERY_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ? AND ${PAID}
+    SELECT ${DELIVERY_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id
+    WHERE o.id = ? AND (${PAID} OR o.status = '${CANCELLED}')
   `).get(orderId);
   return row ? toDelivery(db, row) : null;
 }
@@ -77,5 +79,5 @@ export function advanceDelivery(db, orderId, to) {
 }
 
 export function isKnownStatus(value) {
-  return ORDER_STATUSES.includes(value);
+  return DELIVERY_STATUSES.includes(value);
 }

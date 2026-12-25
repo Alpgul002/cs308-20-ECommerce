@@ -4,9 +4,10 @@ import { addInvoiceEmailJobs } from "./invoiceEmailJobs.js";
 import { addReviewModeration, addReviewRevision } from "./reviewSchema.js";
 import { seedCatalog } from "./seed.js";
 import { addDeliveryTimestamps } from "./deliveries.js";
-import { addCheckoutColumns } from "./orderSchema.js";
+import { addCheckoutColumns, addItemCost, addOrderCancellation } from "./orderSchema.js";
 import { addInvoiceDetails } from "./invoiceDetails.js";
-import { createShopTables } from "./shopSchema.js";
+import { createSalesAndSupportTables } from "./salesAndSupportSchema.js";
+import { addGuestCartExpiry, createShopTables } from "./shopSchema.js";
 
 function reconcileInvoiceAndAddressSchema(db) {
   // The standalone address branch used v10 for its address table. Upgrade both
@@ -115,7 +116,17 @@ export const migrations = [
       // Popularity counts the units sold of every listed product; the primary key starts with order_id.
       db.exec("CREATE INDEX idx_order_items_product ON order_items(product_id)");
     }
-  }
+  },
+  {
+    version: 14,
+    name: "order-cancellation-and-item-cost",
+    up(db) {
+      addOrderCancellation(db);
+      addItemCost(db);
+    }
+  },
+  { version: 15, name: "guest-cart-expiry", up: addGuestCartExpiry },
+  { version: 16, name: "wishlist-discounts-returns-and-support", up: createSalesAndSupportTables }
 ];
 
 export function runMigrations(db, list = migrations) {

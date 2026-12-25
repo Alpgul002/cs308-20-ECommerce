@@ -1,8 +1,8 @@
-// Unit tests for the delivery status rule (S3-23). Pure functions: no database, no HTTP.
+// Unit tests for the delivery status rule (S3-23). Only the last test opens a database.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { ORDER_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "../src/deliveryStatus.js";
+import { createDatabase } from "../src/db.js";
+import { DELIVERY_STATUSES, ORDER_STATUSES, nextStatus, timestampColumnFor, transitionProblem } from "../src/deliveryStatus.js";
 
 test("U19 jumping from processing straight to delivered is refused", () => {
   assert.equal(transitionProblem("processing", "delivered"), "skipped_step");
@@ -26,7 +26,7 @@ test("a delivered order is final", () => {
 });
 
 test("setting the status an order already has is refused", () => {
-  for (const status of ORDER_STATUSES) assert.equal(transitionProblem(status, status), "already_in_status");
+  for (const status of DELIVERY_STATUSES) assert.equal(transitionProblem(status, status), "already_in_status");
 });
 
 test("unknown target statuses are refused, including near misses", () => {
@@ -36,7 +36,13 @@ test("unknown target statuses are refused, including near misses", () => {
 });
 
 test("an order in an unexpected stored status cannot be moved", () => {
-  assert.equal(transitionProblem("cancelled", "in-transit"), "unknown_current_status");
+  assert.equal(transitionProblem("lost", "in-transit"), "unknown_current_status");
+});
+
+test("a cancelled order never moves again, and a delivery can never be set to cancelled", () => {
+  for (const to of DELIVERY_STATUSES) assert.equal(transitionProblem("cancelled", to), "order_cancelled");
+  assert.equal(nextStatus("cancelled"), null);
+  assert.equal(transitionProblem("processing", "cancelled"), "unknown_status");
 });
 
 test("nextStatus walks the chain and stops after delivered", () => {
@@ -49,12 +55,15 @@ test("nextStatus walks the chain and stops after delivered", () => {
 test("each reached status has its own timestamp column", () => {
   assert.equal(timestampColumnFor("in-transit"), "in_transit_at");
   assert.equal(timestampColumnFor("delivered"), "delivered_at");
+  assert.equal(timestampColumnFor("cancelled"), "cancelled_at");
   assert.equal(timestampColumnFor("processing"), null);
 });
 
 test("the status list is frozen and matches the database CHECK constraint", () => {
   assert.ok(Object.isFrozen(ORDER_STATUSES));
-  const schema = readFileSync(new URL("../src/orderSchema.js", import.meta.url), "utf8");
-  const check = schema.match(/status IN \(([^)]*)\)/)[1];
+  const db = createDatabase(":memory:");
+  const { sql } = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'orders'").get();
+  db.close();
+  const check = sql.match(/\bstatus"? IN \(([^)]*)\)/)[1];
   assert.deepEqual(check.split(",").map((value) => value.trim().replace(/'/g, "")), [...ORDER_STATUSES]);
 });

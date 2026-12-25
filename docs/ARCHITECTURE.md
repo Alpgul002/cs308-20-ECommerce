@@ -32,6 +32,27 @@ Schema changes go through versioned migrations in `backend/src/migrations.js`.
    image_key, accent, deleted_at)`
 - `users(id PK, name, email UNIQUE, tax_id, home_address, password_hash, role, created_at)`
 - `sessions(token_hash PK, user_id FK, created_at, expires_at)`
+- `carts(id PK, user_id FK or guest_hash, expires_at)`: a guest cart expires with its 30-day
+  cookie. Expired ones are deleted whenever a new guest cart is created.
+- `orders(..., status, cancelled_at)`: `processing`, `in-transit`, `delivered` or `cancelled`.
+- `order_items(order_id, product_id, product_name, unit_price_cents, unit_cost_cents, quantity)`:
+  price and cost are copied at the time of sale. Calculate profit from these, never from `products`.
+
+### Tables waiting for their features
+
+Migration 16 created these tables. No route uses them yet. The database enforces the rules
+in the second column; the code that writes the rows must enforce the third.
+
+| Table | Enforced by the database | Left to the service |
+| --- | --- | --- |
+| `wishlist_items` | A product is on a customer's list once | |
+| `discounts` | 1–99 percent, one active discount per product | Set `products.price_cents` when it starts and restore `original_price_cents` when it ends. Refuse a price change through `PATCH /api/products/:id` while a discount is active |
+| `return_requests` | Only a product in that order, one open request per item, who decided and when | Delivered orders only, within 30 days, total quantity not above the quantity bought. `refunded` adds the units back to stock. Refund `unit_price_cents`, not today's price |
+| `support_chats`, `support_messages`, `support_attachments` | One owner (account or guest), one open chat each, an active chat has an agent, files up to 10 MB | Allowed file types. JSON bodies are limited to 32 KB, so uploads need their own route |
+
+Cancelling an order must, in one transaction, check that it is still `processing`, set `status`
+and `cancelled_at`, put the units back in stock and mark the payment `refunded`.
+Popularity counts only completed payments, so it then drops the order by itself.
 
 Removing a product sets `deleted_at` and keeps the row, so orders and refunds can still
 resolve it and its ID is never reused.
