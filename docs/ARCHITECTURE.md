@@ -42,7 +42,35 @@ demo *model identifiers*, not one serial per physical unit.
 
 `POST /api/cart/validate` checks product IDs, unique line items, integer quantities
 (1–20), prices, and stock. It DOES NOT reserve stock, process cards, or place orders.
-The guest cart is local to the current browser.
+
+### Checkout and guest cart migrations (v14–18)
+
+- **v14** stores the catalog cost in `order_items.unit_cost_cents` in the checkout
+  transaction. For a product without a cost, checkout uses half the unit price
+  rounded down, matching product creation. A zero cost stays zero. Rows from
+  before v14 have unknown cost (`NULL`). For margin reports use
+  `(unit_price_cents - unit_cost_cents) * quantity` and flag missing costs before
+  aggregating. SQLite's `SUM` skips nulls. The customer API omits internal costs.
+- **v15** accepts `cancelled` as a terminal order status reached from `processing`.
+  Cancelled orders remain in customer history and are excluded from delivery
+  management, units sold and purchase eligibility for feedback.
+- **v16** adds `discounts` per product (`rate_bps` of 1250 means 12.5%),
+  `wishlist_items` keyed by user and product, and `refunds` keyed to purchased
+  order lines. Paid, delivered purchases qualify for requests within 30 days of
+  purchase. Pending, approved and refunded quantities count toward the purchased
+  quantity. Refund amounts use the recorded unit price.
+- **v17** adds `chat_conversations` for a customer or a guest, an optional
+  assigned agent, `chat_messages` and `chat_attachments` with file metadata.
+  A null message sender identifies the guest on a guest conversation.
+- **v18** gives a guest cart and its cookie the same 30-day lifetime. The API
+  checks expiry before loading or merging. Empty guest carts are removed immediately.
+  The database purges expired rows and their lines on open and the API server
+  repeats cleanup hourly. Older populated guest carts get 30 days from migration
+  because their creation times are unknown. Account carts are exempt.
+
+The new tables provide storage for upcoming features. The relevant services
+must still authorize actions and handle payment refunds, stock adjustments,
+discount application, customer notifications and real-time messaging.
 
 ## Authentication and authorization
 

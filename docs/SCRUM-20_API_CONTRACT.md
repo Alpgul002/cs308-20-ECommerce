@@ -84,7 +84,7 @@ Each address has an `id` and a server-formatted `deliveryAddress`. Editing or re
 
 ## 3. Server cart and quote — IMPLEMENTED
 
-Cart routes work for guests and authenticated users; authenticated users use their own account cart. All successful cart mutations return the complete current `{ items }`, with no price fields.
+Cart routes work for guests and authenticated users. Guests can use their cart for 30 days from creation. Removing the last line clears the guest cookie and cart. An expired token cannot load or merge a cart. Account carts have no guest expiry. All successful mutations return the complete current `{ items }`, with no price fields.
 
 | Method and path | Request | Success | Expected failures |
 | --- | --- | --- | --- |
@@ -217,7 +217,7 @@ POST `/orders/1/invoice/email/retry` uses invoice access rules and returns 202 w
 `delivery` object. Only a failed job can be requeued. Other job states return 409. SMTP
 configuration and status semantics are in [S3_CHECKOUT_ORDERS_API.md](S3_CHECKOUT_ORDERS_API.md).
 
-`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Status values in the schema are `processing`, `in-transit`, `delivered`; checkout creates `processing`. Product managers advance the status through the deliveries routes in section 8. The order also exposes nullable `inTransitAt` and `deliveredAt` timestamps.
+`order` is the object in the checkout example. Legacy orders can have null customer/address fields, and `payment` can be null. Checkout creates `processing` orders. Customer history also supports `in-transit`, `delivered` and `cancelled`. The delivery routes in section 8 exclude cancelled orders and only advance shipments. The order exposes nullable `inTransitAt` and `deliveredAt` timestamps. Purchase-time costs stay internal.
 
 Invoice response example:
 
