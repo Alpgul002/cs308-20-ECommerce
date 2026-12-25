@@ -43,10 +43,29 @@ No separate SQLite server is required. To customize the API port/database path,
 copy `backend/.env.example` to `backend/.env` and edit it. If you change PORT,
 also update the Vite proxy target in `frontend/vite.config.js`.
 
-To get one local account per role, set `DEMO_USERS_PASSWORD` in `backend/.env`.
+To get one local account per role, set a unique passphrase of at least 15 characters in `DEMO_USERS_PASSWORD` in `backend/.env`.
 See [SCRUM-13 team notes](docs/SCRUM-13_TEAM_NOTES.md).
 
 > Never commit `.env` files, database files, credentials, or actual customer/payment data.
+
+## Account security and private data
+
+Before upgrading, stop old API processes and back up the database securely. The first
+startup migrates existing tax IDs, saved contact details, delivery addresses and billing
+addresses to encrypted fields. Secure any earlier backups separately.
+
+- In production, provision `DATA_ENCRYPTION_KEY` once via a secret store. Generate 32 random
+  bytes encoded as base64, for example with `openssl rand -base64 32`. Preserve the same
+  key across restarts, restores and replicas. A missing or incorrect key prevents startup.
+- Local file databases use the private, ignored `backend/data/encryption.key` if the
+  environment variable is unset. Keep it separate from exported databases. Losing it
+  prevents recovery of encrypted fields.
+- Set `STORE_URL` to the storefront origin (HTTPS in production) and configure the existing
+  SMTP settings for verification and reset emails. Without SMTP, account email requests
+  report unavailability. `npm run demo` provides an isolated local mail capture.
+- Open **My profile** to verify email again or change your password. **Forgot password?**
+  on the sign-in page sends a reset link. A password change or reset signs out all sessions.
+  Registration continues to sign the customer in. Checkout does not require verification.
 
 ## Commands
 
@@ -76,15 +95,14 @@ See [SCRUM-13 team notes](docs/SCRUM-13_TEAM_NOTES.md).
 - Check cart price and current inventory using the backend (no stock reservation).
 - Responsive frontend, working API, separate tests and documented architecture.
 - Backend for registration, login, logout and role checks with hashed passwords and server-side sessions.
-- Backend for product managers to add and remove products.
+- Product managers add, edit and remove products and change stock on the Inventory screen. Sales managers set prices on the Prices screen.
+- Customers can cancel an order while it is processing. The units return to stock and the payment is marked refunded. A shipped order cannot be cancelled.
+- Live support chat on every page for guests and customers, with PDF, image and video files. A rule-based bot answers first and passes the customer to an agent, who sees the customer's profile, bag, wish list and orders.
 
 ## Important: not built yet
 
-The checkout, order-history, star-rating and review moderation screens, delivery status
-updates, wish lists, returns/refunds,
-sales/product manager dashboards, and live support chat are **not yet implemented**.
-The interface explicitly says checkout is unavailable; the backend API is implemented
-but has not yet been connected to a checkout screen.
+Wish lists, discounts, returns of delivered items, and the sales manager's invoice list and
+revenue reports are **not yet implemented**. Their database tables exist.
 Implement and test these against the requirement list before the progress/final demos.
 
 The progress demo specifically expects features **1, 3, 4, 5, 7, 9**.
@@ -111,6 +129,11 @@ See [Architecture](docs/ARCHITECTURE.md), [Sprint Backlog](docs/SPRINT_BACKLOG.m
 | POST | `/api/cart/validate` | Validate guest cart stock/price; **not checkout** |
 | POST | `/api/auth/register` | Create a customer account and sign in |
 | POST | `/api/auth/login` | Sign in |
+| POST | `/api/auth/forgot-password` | Request a reset link with `email`. Same 202 for all valid addresses |
+| POST | `/api/auth/reset-password` | Send `token` and `newPassword` within 15 minutes |
+| POST | `/api/auth/change-password` | Send `currentPassword` and `newPassword` while signed in |
+| POST | `/api/auth/resend-verification` | Request another verification message while signed in |
+| POST | `/api/auth/verify-email` | Confirm the single-use `token` within 24 hours |
 | POST | `/api/auth/logout` | End the current session |
 | GET | `/api/auth/me` | Current user, 401 when signed out |
 | POST | `/api/products` | Add a product (product manager) |
@@ -119,10 +142,13 @@ See [Architecture](docs/ARCHITECTURE.md), [Sprint Backlog](docs/SPRINT_BACKLOG.m
 | POST | `/api/checkout` | Pay for the account cart with the mock bank (customer, `Idempotency-Key` header) |
 | GET | `/api/orders` | Signed-in customer's order history |
 | GET | `/api/orders/:id` | One order (owner, product or sales manager) |
+| POST | `/api/orders/:id/cancel` | Cancel your own order while it is processing |
 | GET | `/api/orders/:id/invoice` | Invoice data for one paid order |
 | GET | `/api/orders/:id/invoice.pdf` | Download the PDF invoice for a paid order |
 | GET | `/api/orders/:id/invoice/email` | Read invoice email status |
 | POST | `/api/orders/:id/invoice/email/retry` | Queue another attempt for a failed email |
+| GET / POST | `/api/support/chat...` | Your own support chat: read, send text or a file, end it, live updates |
+| GET / POST | `/api/support/chats...` | Queue, claim, answer and end chats (support agent) |
 
 Checkout and order details: [docs/S3_CHECKOUT_ORDERS_API.md](docs/S3_CHECKOUT_ORDERS_API.md).
 
