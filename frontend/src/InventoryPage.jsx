@@ -4,6 +4,7 @@ import { fetchJson } from "./api.js";
 import { formatPrice } from "./cart.js";
 import ProductArt from "./ProductArt.jsx";
 import "./inventory.css";
+import ProductCreationForm from "./ProductCreationForm.jsx";
 
 function InventoryTable({ products }) {
   return (
@@ -35,8 +36,8 @@ function InventoryTable({ products }) {
   );
 }
 
-function InventoryList({ products, categories }) {
-  const [search, setSearch] = useState("");
+function InventoryList({ products, categories, initialSearch, children }) {
+  const [search, setSearch] = useState(initialSearch);
   const [category, setCategory] = useState("");
   const [availability, setAvailability] = useState("");
   const query = search.trim().toLowerCase();
@@ -47,7 +48,7 @@ function InventoryList({ products, categories }) {
     (!availability || (product.stock > 0) === (availability === "in"))
   );
 
-  if (!products.length) return <p role="status">No products in inventory yet.</p>;
+  if (!products.length) return <>{children}<p role="status">No products in inventory yet.</p></>;
   return (
     <>
       <div className="inventory-filters" role="search" aria-label="Filter inventory">
@@ -70,19 +71,38 @@ function InventoryList({ products, categories }) {
         <button type="button" className="login-trigger" disabled={!search && !category && !availability}
           onClick={() => { setSearch(""); setCategory(""); setAvailability(""); }}>Clear filters</button>
       </div>
-      <p className="inventory-count" role="status">
-        {matches.length ? `Showing ${matches.length} of ${products.length} products` : "No matching products. Try clearing your filters."}
-      </p>
+      <div className="inventory-toolbar">
+        <p className="inventory-count" role="status">
+          {matches.length ? `Showing ${matches.length} of ${products.length} products` : "No matching products. Try clearing your filters."}
+        </p>
+        {children}
+      </div>
       {matches.length > 0 && <InventoryTable products={matches} />}
     </>
   );
 }
 
-export default function InventoryPage({ onBack, onSignIn }) {
+export default function InventoryPage({ onBack, onSignIn, onCatalogChange }) {
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState(null);
+  const addButton = useRef(null);
   const heading = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({ loading: true });
-  useEffect(() => { heading.current.focus(); }, []);
+
+  useEffect(() => {
+    if (!creating && addButton.current) addButton.current.focus();
+  }, [creating]);
+
+  function handleCreated({ id, name }) {
+    setCreating(false);
+    setCreated({ id, name });
+    setState({ loading: true });
+    setAttempt((value) => value + 1);
+    onCatalogChange?.();
+  }
+
+  useEffect(() => { heading.current.focus(); }, [created]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,24 +130,33 @@ export default function InventoryPage({ onBack, onSignIn }) {
   const expired = state.error?.status === 401;
   return (
     <main className="page-container inventory-page">
-      <button type="button" className="login-back" onClick={onBack}>
+      {!creating && <button type="button" className="login-back" onClick={onBack}>
         <ArrowLeft size={18} aria-hidden="true" /> Back to store
-      </button>
+      </button>}
       <p className="eyebrow">PRODUCT MANAGER</p>
-      <h1 ref={heading} tabIndex={-1}>Inventory</h1>
-      {state.loading ? <p role="status">Loading inventory…</p>
-        : state.denied ? <p role="alert">Only product managers can view inventory.</p>
-        : state.error ? (
-          <div className="inventory-error">
-            <p role="alert">{expired ? "Your session expired." : "Could not load inventory. Please try again."}</p>
-            <button type="button" className="login-trigger" onClick={expired ? onSignIn : () => {
-              setState({ loading: true });
-              setAttempt((value) => value + 1);
-            }}>
-              <RotateCw size={14} aria-hidden="true" /> {expired ? "Sign in again" : "Retry"}
-            </button>
-          </div>
-        ) : <InventoryList products={state.products} categories={state.categories} />}
+      <h1 ref={heading} tabIndex={-1}>{creating ? "Add product" : "Inventory"}</h1>
+      {state.categories?.length === 0 && <p>A category is required before products can be added.</p>}
+      {creating && <ProductCreationForm categories={state.categories} onCreated={handleCreated} onSignIn={onSignIn}
+        onCancel={() => setCreating(false)} />}
+      <div hidden={creating}>
+        {created && <p className="inventory-success" role="status">Created {created.name} ({created.id}).</p>}
+        {state.loading ? <p role="status">Loading inventory…</p>
+          : state.denied ? <p role="alert">Only product managers can view inventory.</p>
+          : state.error ? (
+            <div className="inventory-error">
+              <p role="alert">{expired ? "Your session expired." : "Could not load inventory. Please try again."}</p>
+              <button type="button" className="login-trigger" onClick={expired ? onSignIn : () => {
+                setState({ loading: true });
+                setAttempt((value) => value + 1);
+              }}>
+                <RotateCw size={14} aria-hidden="true" /> {expired ? "Sign in again" : "Retry"}
+              </button>
+            </div>
+          ) : <InventoryList products={state.products} categories={state.categories} initialSearch={created?.id ?? ""}>
+            <button type="button" className="primary-button" ref={addButton}
+              disabled={!state.categories.length} onClick={() => setCreating(true)}>Add product</button>
+          </InventoryList>}
+      </div>
     </main>
   );
 }
