@@ -1,5 +1,6 @@
 import { addProductRatings } from "./feedback.js";
 import { createAddressTable } from "./addresses.js";
+import { protectPrivateFields, verifyFieldKey } from "./privateFields.js";
 import { addPaymentLimits } from "./paymentLimits.js";
 import { addCommerceGuards } from "./commerceGuards.js";
 import { addInvoiceEmailJobs } from "./invoiceEmailJobs.js";
@@ -130,7 +131,8 @@ export const migrations = [
   { version: 15, name: "guest-cart-expiry", up: addGuestCartExpiry },
   { version: 16, name: "wishlist-discounts-returns-and-support", up: createSalesAndSupportTables },
   { version: 17, name: "order-return-and-chat-guards", up: addCommerceGuards },
-  { version: 18, name: "payment-decline-limits", up: addPaymentLimits }
+  { version: 18, name: "payment-decline-limits", up: addPaymentLimits },
+  { version: 19, name: "protect-private-fields", up: protectPrivateFields }
 ];
 
 export function runMigrations(db, list = migrations) {
@@ -142,6 +144,7 @@ export function runMigrations(db, list = migrations) {
       throw new Error(`Database schema v${current} is newer than this code (v${latest}). ` +
         "Pull the latest code, or delete backend/data/store.sqlite to start fresh.");
     }
+    if (current >= 19) verifyFieldKey(db);
     for (const migration of list) {
       if (migration.version <= current) continue;
       migration.up(db);

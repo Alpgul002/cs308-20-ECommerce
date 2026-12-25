@@ -1,3 +1,4 @@
+import { reveal, seal } from "./privateFields.js";
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { addressErrors, normalizeAddress } from "../../shared/address.mjs";
@@ -75,13 +76,13 @@ export function hashPassword(password, rounds = DEFAULT_BCRYPT_ROUNDS) {
 }
 
 // Never add password_hash or tax_id here: this object is sent to the browser.
-function toPublicUser(row) {
-  return { id: row.id, name: row.name, email: row.email, role: row.role, homeAddress: row.home_address };
+function toPublicUser(db, row) {
+  return { id: row.id, name: row.name, email: row.email, role: row.role, homeAddress: reveal(db, "home_address", row.home_address) };
 }
 
 export function getUserById(db, id) {
   const row = db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).get(id);
-  return row ? toPublicUser(row) : null;
+  return row ? toPublicUser(db, row) : null;
 }
 
 export async function registerCustomer(db, input, { rounds } = {}) {
@@ -91,7 +92,7 @@ export async function registerCustomer(db, input, { rounds } = {}) {
       const { lastInsertRowid } = db.prepare(`
         INSERT INTO users (name, email, tax_id, home_address, password_hash, role)
         VALUES (?, ?, ?, ?, ?, '${ROLES.CUSTOMER}')
-      `).run(input.name, input.email, input.taxId, input.homeAddress, passwordHash);
+      `).run(input.name, input.email, seal(db, "tax_id", input.taxId), seal(db, "home_address", input.homeAddress), passwordHash);
       insertAddress(db, lastInsertRowid, input.address ?? legacyAddress(input.name, input.homeAddress));
       return getUserById(db, lastInsertRowid);
     }).immediate();
@@ -116,7 +117,7 @@ export async function authenticate(db, { email, password }, { rounds = DEFAULT_B
   // Compare even for unknown emails, so response time does not reveal which accounts exist.
   const matches = await bcrypt.compare(password, row?.password_hash ?? await dummyHash(rounds));
   const withinLimit = Buffer.byteLength(password) <= MAX_PASSWORD_BYTES;
-  return row && matches && withinLimit ? toPublicUser(row) : null;
+  return row && matches && withinLimit ? toPublicUser(db, row) : null;
 }
 
 export function hashToken(token) {
@@ -138,7 +139,7 @@ export function getSessionUser(db, token, now = Date.now()) {
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ?
   `).get(hashToken(token), now);
-  return row ? toPublicUser(row) : null;
+  return row ? toPublicUser(db, row) : null;
 }
 
 export function deleteSession(db, token) {

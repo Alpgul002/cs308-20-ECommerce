@@ -1,3 +1,4 @@
+import { seal } from "./privateFields.js";
 import { limitedCharge } from "./paymentLimits.js";
 import { HttpError } from "./errors.js";
 import { getAddress } from "./addresses.js";
@@ -102,8 +103,9 @@ export function placeOrder(db, {
       INSERT INTO orders (user_id, status, total_cents, customer_name, delivery_address,
         invoice_type, billing_name, billing_tax_id, billing_tax_office, billing_address, vat_rate_percent)
       VALUES (?, 'processing', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(userId, totalCents, customerName, addressSnapshot,
-      billing.type, billing.name, billing.taxId, billing.taxOffice, billing.address, VAT_RATE_PERCENT).lastInsertRowid);
+    `).run(userId, totalCents, customerName, seal(db, "delivery_address", addressSnapshot),
+      billing.type, billing.name, seal(db, "billing_tax_id", billing.taxId), seal(db, "billing_tax_office", billing.taxOffice),
+      seal(db, "billing_address", billing.address), VAT_RATE_PERCENT).lastInsertRowid);
     const addItem = db.prepare(`
       INSERT INTO order_items (order_id, product_id, product_name, unit_price_cents, unit_cost_cents, quantity)
       VALUES (?, ?, ?, ?, ?, ?)

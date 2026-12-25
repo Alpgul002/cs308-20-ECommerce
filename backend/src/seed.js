@@ -1,3 +1,4 @@
+import { seal } from "./privateFields.js";
 import { ROLES, hashPassword } from "./auth.js";
 import { insertAddress, legacyAddress } from "./addresses.js";
 
@@ -55,7 +56,7 @@ export async function seedDemoUsers(db, password, { rounds } = {}) {
     if (exists.get(user.email)) continue;
     const hash = await hashPassword(password, rounds);
     db.transaction(() => {
-      const { lastInsertRowid } = insert.run(user.name, user.email, user.taxId ?? null, user.homeAddress ?? null, hash, user.role);
+      const { lastInsertRowid } = insert.run(user.name, user.email, seal(db, "tax_id", user.taxId), seal(db, "home_address", user.homeAddress), hash, user.role);
       if (user.role === ROLES.CUSTOMER) {
         insertAddress(db, lastInsertRowid, legacyAddress(user.name, user.homeAddress));
       }

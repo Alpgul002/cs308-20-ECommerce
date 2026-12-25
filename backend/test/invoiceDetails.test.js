@@ -1,6 +1,7 @@
 // SCRUM-45: individual and corporate invoices. Validation, the VAT inside the price,
 // the billing snapshot written by checkout, and orders that existed before migration 10.
 import test, { afterEach, beforeEach } from "node:test";
+import { seal } from "../src/privateFields.js";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { TEST_CARDS } from "../src/bank.js";
@@ -107,7 +108,8 @@ test("a corporate checkout issues a corporate invoice that later profile edits c
   assert.deepEqual(invoice.seller, SELLER);
   assert.deepEqual(invoice.vat, { pricesIncludeVat: true, ...vatIncluded(order.totalCents) });
 
-  db.prepare("UPDATE users SET name = 'Changed', home_address = 'Changed address' WHERE email = 'ayse@example.com'").run();
+  db.prepare("UPDATE users SET name = 'Changed', home_address = ? WHERE email = 'ayse@example.com'")
+    .run(seal(db, "home_address", "Changed address"));
   const { body: after } = await ayse.get(`/api/orders/${order.id}/invoice`).expect(200);
   assert.deepEqual(after.invoice.buyer, invoice.buyer);
 });

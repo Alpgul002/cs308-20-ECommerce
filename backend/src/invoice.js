@@ -1,3 +1,4 @@
+import { reveal } from "./privateFields.js";
 import { HttpError } from "./errors.js";
 import { SELLER, vatIncluded } from "./invoiceDetails.js";
 
@@ -23,9 +24,9 @@ export function invoiceForOrder(db, order) {
     buyer: {
       type: billing.type,
       name: billing.name ?? order.customerName,
-      taxId: billing.taxId,
-      taxOffice: billing.taxOffice,
-      address: billing.address ?? order.deliveryAddress
+      taxId: reveal(db, "billing_tax_id", billing.taxId),
+      taxOffice: reveal(db, "billing_tax_office", billing.taxOffice),
+      address: reveal(db, "billing_address", billing.address) ?? order.deliveryAddress
     },
     deliveryAddress: order.deliveryAddress,
     items: order.items,

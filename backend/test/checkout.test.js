@@ -1,6 +1,7 @@
 // S3-21: atomic stock and repeated-payment protection, tested on the checkout service itself.
 // The bank is a stub, so each test controls exactly what the payment step does.
 import test, { afterEach, beforeEach } from "node:test";
+import { reveal } from "../src/privateFields.js";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { IDEMPOTENCY_KEY_PATTERN, placeOrder } from "../src/checkout.js";
@@ -65,7 +66,7 @@ test("an approved payment writes order, items, payment, stock and cart together"
   const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(result.orderId);
   assert.equal(order.status, "processing");
   assert.equal(order.total_cents, 2 * 12999 + 5499);
-  assert.equal(order.delivery_address, "Orta Mah. 27, Tuzla, Istanbul");
+  assert.equal(reveal(db, "delivery_address", order.delivery_address), "Orta Mah. 27, Tuzla, Istanbul");
   assert.equal(count("order_items"), 2);
   const payment = db.prepare("SELECT * FROM payments WHERE order_id = ?").get(result.orderId);
   assert.deepEqual([payment.status, payment.amount_cents, payment.card_last4], ["completed", 31497, "4242"]);

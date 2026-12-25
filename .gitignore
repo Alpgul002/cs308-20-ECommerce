@@ -5,6 +5,7 @@ backend/data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.pii-key
 .env
 **/.env
 .env.demo

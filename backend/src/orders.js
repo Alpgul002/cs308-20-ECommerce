@@ -1,3 +1,5 @@
+import { reveal } from "./privateFields.js";
+
 // Reads orders in the JSON shape the frontend uses. Prices, names and the address come
 // from the snapshot taken at purchase time, never from today's catalog or profile.
 const ORDER_COLUMNS = `
@@ -19,7 +21,7 @@ function withDetails(db, row) {
   `).get(row.id) ?? null;
   const { userId, ...order } = row;
   const { currency = "USD", ...paymentDetails } = payment ?? {};
-  return { ...order, currency, items, payment: payment ? paymentDetails : null };
+  return { ...order, deliveryAddress: reveal(db, "delivery_address", order.deliveryAddress), currency, items, payment: payment ? paymentDetails : null };
 }
 
 // Newest first. The customer's own history (PDF item 3).

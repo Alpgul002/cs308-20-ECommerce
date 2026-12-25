@@ -1,3 +1,4 @@
+import { reveal } from "../src/privateFields.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import Database from "better-sqlite3";
@@ -61,7 +62,12 @@ for (const [history, version] of [["demo invoice", 10], ["address book", 10], ["
       ...migrations.filter((migration) => migration.version === 11 && version === 11)
     ];
     runMigrations(db, invoiceBranch ? migrations.filter((migration) => migration.version <= 10) : addressBranch);
-    const saved = invoiceBranch ? null : addAddress(db, userId, delivery);
+    // Insert with the historical schema before encryption is available.
+    const saved = invoiceBranch ? null : db.prepare(`
+      INSERT INTO saved_addresses (user_id, title, full_name, phone, province, district, neighborhood, address_line)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(userId, delivery.title, delivery.fullName, delivery.phone, delivery.province, delivery.district,
+      delivery.neighborhood, delivery.addressLine).lastInsertRowid;
     const oldRevision = version === 11
       ? db.prepare("SELECT revision FROM reviews WHERE id = ?").get(reviewId).revision
       : null;
@@ -76,8 +82,12 @@ for (const [history, version] of [["demo invoice", 10], ["address book", 10], ["
     const addresses = listAddresses(db, userId);
     assert.equal(addresses.length, saved ? 2 : 1);
     assert.equal(addresses.find((address) => address.title === "Home").deliveryAddress, "Old address in Tuzla");
-    if (saved) assert.deepEqual(getAddress(db, userId, saved.id), saved);
-    assert.deepEqual(db.prepare("SELECT invoice_type, billing_address, delivery_address FROM orders WHERE id = ?").get(orderId), {
+    if (saved) assert.deepEqual(getAddress(db, userId, saved), {
+      id: saved, ...delivery, deliveryAddress: "Test Recipient · +90 555 123 45 67\nÖrnek Sokak No. 42\nOrta, Tuzla / İstanbul"
+    });
+    const snapshot = db.prepare("SELECT invoice_type, billing_address, delivery_address FROM orders WHERE id = ?").get(orderId);
+    for (const field of ["billing_address", "delivery_address"]) snapshot[field] = reveal(db, field, snapshot[field]);
+    assert.deepEqual(snapshot, {
       invoice_type: invoiceBranch ? "corporate" : "individual",
       billing_address: invoiceBranch ? "Legacy invoice address" : null,
       delivery_address: "Old address in Tuzla"
@@ -108,7 +118,7 @@ test("registration saves the first address and subsequent changes are scoped to 
   assert.deepEqual(listAddresses(db, first.id).map(({ title }) => title), ["Renamed"]);
   deleteAddress(db, first.id, home.id);
   assert.deepEqual(listAddresses(db, first.id), []);
-  assert.equal(db.prepare("SELECT home_address FROM users WHERE id = ?").get(first.id).home_address, "");
+  assert.equal(reveal(db, "home_address", db.prepare("SELECT home_address FROM users WHERE id = ?").pluck().get(first.id)), "");
 });
 
 test("checkout requires the selected address to be current and snapshots it before charging", async (t) => {
@@ -135,9 +145,11 @@ test("checkout requires the selected address to be current and snapshots it befo
   deleteAddress(db, user.id, saved.id);
   assert.equal(placeOrder(db, attempt).replayed, true);
   assert.equal(charges, 1);
-  assert.deepEqual(db.prepare("SELECT delivery_address, billing_address FROM orders WHERE id = ?").get(result.orderId), {
-    delivery_address: saved.deliveryAddress, billing_address: saved.deliveryAddress
-  });
+  const snapshot = db.prepare("SELECT delivery_address, billing_address FROM orders WHERE id = ?").get(result.orderId);
+  for (const [field, value] of Object.entries(snapshot)) {
+    assert.notEqual(value, saved.deliveryAddress);
+    assert.equal(reveal(db, field, value), saved.deliveryAddress);
+  }
 });
 
 test("an invoice without its own billing address is billed to the saved delivery address", async (t) => {
@@ -161,6 +173,6 @@ test("an invoice without its own billing address is billed to the saved delivery
 
   // The billing address is stored on the order, so editing the saved address later changes nothing.
   updateAddress(db, user.id, saved.id, { ...delivery, addressLine: "Moved Sokak 1" });
-  const stored = db.prepare("SELECT billing_address FROM orders ORDER BY id").all().map((row) => row.billing_address);
+  const stored = db.prepare("SELECT billing_address FROM orders ORDER BY id").all().map((row) => reveal(db, "billing_address", row.billing_address));
   assert.deepEqual(stored, [saved.deliveryAddress, "Bagdat Cad. 1, Kadikoy"]);
 });
