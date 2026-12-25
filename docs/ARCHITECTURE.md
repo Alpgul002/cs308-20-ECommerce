@@ -114,6 +114,9 @@ Migration 18 added the bot to the support tables. A chat moves `bot → waiting 
   20 per network key. HTTP 429 includes `Retry-After`. An idempotent replay returns its
   previous outcome before checking the limit. Only actual declines consume the quota.
   Expired counters are removed at startup, hourly and before the next charge.
+- Migration 22 marks on-disk databases for a one-time VACUUM and WAL truncation
+  outside the migration transaction. This covers stores upgraded by versions 19–21.
+  Only a successful checkpoint sets `field_key_check.compacted_at`.
 - A session is a random 32-byte token in an HttpOnly, SameSite=Lax cookie (Secure in
   production). The `sessions` table stores only its SHA-256, and it expires after 7 days.
 - `requireRole` checks the role server-side on each request, reading the user fresh from the

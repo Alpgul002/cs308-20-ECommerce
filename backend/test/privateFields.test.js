@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -44,6 +44,49 @@ test("registration and checkout encrypt every stored copy but the buyer can read
   for (const plain of [validCustomer().taxId, validCustomer().homeAddress, invoice.billingAddress, invoice.taxId, invoice.taxOffice]) {
     assert.equal(file.includes(Buffer.from(plain)), false);
   }
+});
+
+test("a v21 database with 1,000 upgraded customers is compacted exactly once, including the WAL", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "orbit-private-pages-"));
+  const file = join(dir, "store.sqlite");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const old = new Database(file);
+  old.pragma("journal_mode = WAL");
+  old.pragma("secure_delete = ON");
+  runMigrations(old, migrations.filter(({ version }) => version <= 18));
+  old.exec(`
+    WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i < 1000)
+    INSERT INTO users(id, name, email, tax_id, home_address, password_hash)
+      SELECT i, 'Sample', 'sample-'||i||'@example.test', '5219001281', 'Private sample street '||i, 'h' FROM seq;
+    INSERT INTO saved_addresses(user_id, title, full_name, phone, address_line)
+      SELECT id, 'Home', name, '5551133829', home_address FROM users;
+    INSERT INTO orders(id, user_id, delivery_address, billing_address, billing_tax_id)
+      SELECT id, id, home_address, 'Invoice street '||id, '2379281365' FROM users;
+  `);
+  runMigrations(old, migrations.filter(({ version }) => version <= 21));
+  old.close();
+  const upgraded = createDatabase(file);
+  const marker = upgraded.prepare("SELECT compacted_at FROM field_key_check").pluck().get();
+  assert.ok(marker > 0);
+  assert.deepEqual(upgraded.pragma("foreign_key_check"), []);
+  assert.equal(upgraded.pragma("integrity_check", { simple: true }), "ok");
+  const rows = upgraded.prepare("SELECT id, delivery_address, billing_tax_id_encrypted FROM orders").all();
+  assert.equal(rows.length, 1000);
+  for (const row of rows) {
+    assert.equal(reveal(upgraded, "delivery_address", row.delivery_address), "Private sample street " + row.id);
+    assert.equal(reveal(upgraded, "billing_tax_id_encrypted", row.billing_tax_id_encrypted), "2379281365");
+  }
+  for (const path of [file, file + "-wal"]) {
+    if (!existsSync(path)) continue;
+    const bytes = readFileSync(path);
+    for (const value of ["5219001281", "Private sample street", "5551133829", "Invoice street", "2379281365"]) {
+      assert.equal(bytes.includes(Buffer.from(value)), false);
+    }
+  }
+  upgraded.close();
+  const reopened = createDatabase(file);
+  assert.equal(reopened.prepare("SELECT compacted_at FROM field_key_check").pluck().get(), marker);
+  reopened.close();
 });
 
 test("v18 migration replaces old tax IDs and addresses on disk. Missing or wrong production keys fail closed", (t) => {

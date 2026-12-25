@@ -52,7 +52,10 @@ See [SCRUM-13 team notes](docs/SCRUM-13_TEAM_NOTES.md).
 
 Before upgrading, stop old API processes and back up the database securely. The first
 startup migrates existing tax IDs, saved contact details, delivery addresses and billing
-addresses to encrypted fields. Secure any earlier backups separately.
+addresses to encrypted fields. Migration 22 also rebuilds the SQLite file once to
+remove old plaintext fragments and truncates its write-ahead log. Allow extra disk
+space for this operation and close other connections during the upgrade. An interrupted
+cleanup is retried on the next startup. Secure any earlier backups separately.
 
 - In production, provision `DATA_ENCRYPTION_KEY` once via a secret store. Generate 32 random
   bytes encoded as base64, for example with `openssl rand -base64 32`. Preserve the same
