@@ -84,7 +84,8 @@ test("register reports every invalid field at once", async () => {
 for (const [field, value] of [
   ["email", "not-an-email"], ["email", `${"a".repeat(250)}@b.co`], ["name", " "], ["name", "x".repeat(101)],
   ["taxId", "12345"], ["taxId", "12345abcde"], ["homeAddress", "abc"], ["password", "short"],
-  ["password", 12345678], ["password", "ş".repeat(40)]
+  ["password", "12345678"], ["password", "password"], ["password", "password12345678"],
+  ["password", "abcabcabcabcabc"], ["password", "1234567890123456"], ["password", 12345678], ["password", "ş".repeat(40)]
 ]) {
   test(`register rejects ${field}=${JSON.stringify(value).slice(0, 24)}`, async () => {
     const response = await request(app).post("/api/auth/register")
@@ -127,7 +128,7 @@ test("password comparison is case sensitive", async () => {
 });
 
 test("characters beyond the bcrypt limit cannot be used to sign in", async () => {
-  const password = "a".repeat(72);
+  const password = "length-boundary-" + "a".repeat(56);
   await request(app).post("/api/auth/register").send(validCustomer({ password })).expect(201);
   await request(app).post("/api/auth/login").send({ email: "ayse@example.com", password }).expect(200);
   await request(app).post("/api/auth/login").send({ email: "ayse@example.com", password: `${password}x` }).expect(401);
@@ -419,7 +420,7 @@ test("seeding demo users twice creates nothing new and keeps passwords", async (
 });
 
 test("demo users are refused in production and with weak passwords", async () => {
-  await assert.rejects(seedDemoUsers(db, "short"), /at least 8/);
+  await assert.rejects(seedDemoUsers(db, "short"), /at least 15/);
   const previous = process.env.NODE_ENV;
   process.env.NODE_ENV = "production";
   try {

@@ -56,7 +56,7 @@ try {
   }
   db = createDatabase(join(directory, "store.sqlite"));
   prepareProgressDemo(db);
-  const password = process.env.DEMO_USERS_PASSWORD || randomBytes(12).toString("hex");
+  const password = process.env.DEMO_USERS_PASSWORD || randomBytes(18).toString("base64url");
   await seedDemoUsers(db, password, { rounds: 6 });
   api = createApp(db, { cookieSecure: false, allowedOrigins: [`http://127.0.0.1:${port}`, `http://localhost:${port}`] })
     .listen(0, "127.0.0.1");

@@ -1,3 +1,4 @@
+import { passwordProblem } from "../../shared/password.mjs";
 import { seal } from "./privateFields.js";
 import { ROLES, hashPassword } from "./auth.js";
 import { insertAddress, legacyAddress } from "./addresses.js";
@@ -46,7 +47,8 @@ const demoUsers = [
 // comes from backend/.env (DEMO_USERS_PASSWORD), so no credential is ever committed to the repo.
 export async function seedDemoUsers(db, password, { rounds } = {}) {
   if (process.env.NODE_ENV === "production") throw new Error("Demo users must not be created in production.");
-  if (password.length < 8) throw new Error("DEMO_USERS_PASSWORD must contain at least 8 characters.");
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(`DEMO_USERS_PASSWORD is invalid. ${problem}`);
   const exists = db.prepare("SELECT 1 FROM users WHERE email = ?");
   const insert = db.prepare(`
     INSERT INTO users (name, email, tax_id, home_address, password_hash, role) VALUES (?, ?, ?, ?, ?, ?)

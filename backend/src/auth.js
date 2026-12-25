@@ -1,4 +1,5 @@
 import { reveal, seal } from "./privateFields.js";
+import { MAX_PASSWORD_BYTES, passwordProblem } from "../../shared/password.mjs";
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { addressErrors, normalizeAddress } from "../../shared/address.mjs";
@@ -15,7 +16,6 @@ export const ROLES = Object.freeze({
 export const DEFAULT_BCRYPT_ROUNDS = 12;
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const MAX_PASSWORD_BYTES = 72; // bcrypt ignores everything after 72 bytes.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // Same rule as frontend/src/LoginPage.jsx.
 const TAX_ID_PATTERN = /^[0-9]{10,11}$/;
 const USER_COLUMNS = "id, name, email, role, home_address";
@@ -62,11 +62,8 @@ export function validateRegistration(body) {
   if (!TAX_ID_PATTERN.test(taxId)) fields.taxId = "Tax ID must contain 10 or 11 digits.";
   if (address) Object.assign(fields, addressErrors(address));
   else if (homeAddress.length < 5 || homeAddress.length > 300) fields.homeAddress = "Enter your home address.";
-  if (typeof password !== "string" || password.length < 8) {
-    fields.password = "Password must contain at least 8 characters.";
-  } else if (Buffer.byteLength(password) > MAX_PASSWORD_BYTES) {
-    fields.password = `Password must be at most ${MAX_PASSWORD_BYTES} bytes long.`;
-  }
+  const passwordError = passwordProblem(password);
+  if (passwordError) fields.password = passwordError;
   failIfInvalid(fields);
   return { name, email, password, taxId, homeAddress, address };
 }
