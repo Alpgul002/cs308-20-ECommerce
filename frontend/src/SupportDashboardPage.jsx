@@ -69,17 +69,46 @@ function ChatList({ title, empty, chats, selected, action, busy, onAction }) {
 
 // PDF item 13: agents see the queue, take a chat and answer with the customer's details beside it.
 export default function SupportDashboardPage({ onBack, onSignIn }) {
-  const [lists, runLists] = useLatest(null);
+  const [lists, runLists, resetLists] = useLatest(null);
   const [chat, runChat, resetChat] = useLatest(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [problem, setError] = useState(null);
+  const [accessError, setAccessError] = useState(null);
+  const error = accessError ?? problem;
+  const blocked = useRef(false);
   const heading = useRef(null);
   const input = useRef(null);
   const openId = chat?.id;
   const url = `/api/support/chats/${openId}`;
 
-  const loadLists = () => runLists(() => fetchJson("/api/support/chats"));
-  const openChat = (request) => runChat(() => request().then((data) => data.chat));
+  // All agent requests, including sends handled by ChatThread, share this boundary.
+  // Resetting both useLatest counters invalidates pending queue and chat responses.
+  async function authorized(request) {
+    if (blocked.current) return;
+    try {
+      return await request();
+    } catch (failure) {
+      if (!blocked.current && (failure.status === 401 || failure.status === 403)) {
+        blocked.current = true;
+        resetLists(null);
+        resetChat(null);
+        setAccessError(failure);
+      }
+      throw failure;
+    }
+  }
+
+  const loadLists = () => authorized(() => runLists(() => fetchJson("/api/support/chats")));
+  const openChat = (request) => authorized(() => runChat(async () => {
+    try {
+      return (await request()).chat;
+    } catch (failure) {
+      // An unassigned conversation is hidden with 404. Keep the agent's queue.
+      if (failure.status !== 404) throw failure;
+      setError(failure);
+      return null;
+    }
+  }));
 
   async function attempt(action) {
     setBusy(true);
@@ -102,10 +131,12 @@ export default function SupportDashboardPage({ onBack, onSignIn }) {
   }
 
   useEffect(() => {
+    blocked.current = false;
     heading.current.focus();
     loadLists().catch(setError);
+    return () => { blocked.current = true; };
   }, []);
-  useServerEvents("/api/support/events", refresh);
+  useServerEvents(accessError ? null : "/api/support/events", refresh, true);
   useEffect(() => { if (openId) input.current?.focus(); }, [openId]);
 
   const expired = error?.status === 401;
@@ -121,7 +152,7 @@ export default function SupportDashboardPage({ onBack, onSignIn }) {
             : error.status !== 403 && <button type="button" className="login-trigger" onClick={refresh}>Refresh</button>}
         </div>
       )}
-      {!lists ? !error && <p role="status">Loading chats…</p> : (
+      {!lists || accessError ? !error && <p role="status">Loading chats…</p> : (
         <div className="support-layout">
           <div className="support-lists">
             <ChatList title="Waiting" empty="Nobody is waiting." chats={lists.waiting} action="Claim" busy={busy}

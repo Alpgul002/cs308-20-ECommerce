@@ -198,3 +198,63 @@ it("asks an agent whose session ended to sign in", async () => {
   await click("Sign in again");
   expect(signIn).toHaveBeenCalledOnce();
 });
+
+async function openPrivateChat() {
+  routes["GET /api/support/chats"] = { waiting: [], active: [{ ...waiting, status: "active" }] };
+  routes["GET /api/support/chats/5"] = { chat: { ...claimed, messages: [
+    ...claimed.messages, message(2, "customer", null, { id: 8, name: "private.png", mediaType: "image/png" })
+  ] } };
+  await render(<SupportDashboardPage />);
+  await click("Open chat with Ayse");
+  expect(host.querySelector('img[alt="private.png"]')).toBeTruthy();
+  expect(host.textContent).toContain(claimed.customer.email);
+}
+
+function expectPrivateDataGone() {
+  expect(host.querySelector(".support-layout, textarea, img, video")).toBeNull();
+  expect(host.textContent).not.toMatch(/Ayse|ayse@example|Pocket Speaker|Mouse|Where is my order/);
+  expect(streams[0].closed).toBe(true);
+}
+
+it.each([401, 403])("blocks the dashboard on a %s send and ignores both late refreshes", async (status) => {
+  await openPrivateChat();
+  const lists = Promise.withResolvers();
+  const chat = Promise.withResolvers();
+  routes["GET /api/support/chats"] = () => lists.promise;
+  routes["GET /api/support/chats/5"] = () => chat.promise;
+  await push();
+  routes["POST /api/support/chats/5/messages"] = () => Response.json({ error: "Denied" }, { status });
+  await write("Hello");
+  await click("Send message");
+  expectPrivateDataGone();
+  await act(async () => {
+    lists.resolve({ waiting: [waiting], active: [] });
+    chat.resolve({ chat: claimed });
+  });
+  expectPrivateDataGone();
+  expect(host.textContent).toContain(status === 401 ? "Sign in again" : "Only support agents");
+  const count = fetch.mock.calls.length;
+  await push();
+  expect(fetch).toHaveBeenCalledTimes(count);
+});
+
+it("checks access when the event stream closes and clears an expired queue", async () => {
+  await openPrivateChat();
+  routes["GET /api/support/chats"] = () => Response.json({ error: "Expired" }, { status: 401 });
+  streams[0].readyState = EventSource.CLOSED;
+  await act(async () => streams[0].onerror());
+  expectPrivateDataGone();
+});
+
+it("keeps access on network errors and clears only the unavailable chat on 404", async () => {
+  await openPrivateChat();
+  routes["POST /api/support/chats/5/close"] = () => { throw new TypeError(); };
+  await click("End chat");
+  expect(button("Refresh")).toBeDefined();
+  expect(host.textContent).toContain(claimed.customer.email);
+  routes["GET /api/support/chats/5"] = () => Response.json({ error: "Chat not found." }, { status: 404 });
+  await click("Refresh");
+  expect(host.querySelector(".support-details, .support-conversation")).toBeNull();
+  expect(host.querySelector(".support-lists")).toBeTruthy();
+  expect(streams[0].closed).toBeFalsy();
+});

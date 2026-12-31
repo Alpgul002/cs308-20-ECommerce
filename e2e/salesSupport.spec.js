@@ -1,9 +1,9 @@
 // Order cancellation, the managers' stock and price controls, and the support chat in a real browser.
 import { expect, test } from "@playwright/test";
 import { createDatabase } from "../backend/src/db.js";
-import { ROLES } from "../backend/src/auth.js";
-import { createStaff, STAFF_PASSWORD } from "../backend/test-support/helpers.js";
-import { pay, register } from "./demoHelpers.js";
+import { registerCustomer, ROLES, validateRegistration } from "../backend/src/auth.js";
+import { createStaff, FAST_ROUNDS, STAFF_PASSWORD } from "../backend/test-support/helpers.js";
+import { demoCustomer, pay, register } from "./demoHelpers.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -195,3 +195,42 @@ test("the chat button stays clear of the phone's bag, product and checkout butto
   await page.getByRole("button", { name: "Close support chat" }).click();
   await expect(launcher).toBeFocused();
 });
+
+for (const width of [1280, 390]) {
+  test(`private support data disappears on session expiry at ${width}px`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height: 900 });
+    // Seed the isolated fixture without consuming the suite's public registration quota.
+    const customer = demoCustomer();
+    const db = createDatabase(process.env.E2E_DB_FILE);
+    try {
+      await registerCustomer(db, validateRegistration(customer), { rounds: FAST_ROUNDS });
+    } finally {
+      db.close();
+    }
+    const { email, password } = customer;
+    expect((await request.post("/api/auth/login", { data: { email, password } })).ok()).toBe(true);
+    const base = "/api/support/chat";
+    const response = await request.post(base + "/messages", { data: { body: "Talk to an agent" } });
+    const { chat } = await response.json();
+    expect(chat.status).toBe("waiting");
+    expect((await request.post(base + "/files", {
+      headers: { "Content-Type": "application/octet-stream", "X-File-Name": "private.png" }, data: PNG
+    })).ok()).toBe(true);
+
+    await staffLogin(page.request, ROLES.SUPPORT_AGENT, `privacy-${width}`);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Support dashboard" }).click();
+    await page.getByRole("button", { name: new RegExp(`Claim chat .*number ${chat.id}$`) }).click();
+    await expect(page.getByLabel("Customer details")).toContainText(email);
+    await expect(page.getByRole("img", { name: "private.png" })).toBeVisible();
+    await noOverflow(page);
+
+    // Invalidate the cookie outside the UI so the action itself encounters a 401.
+    await page.request.post("/api/auth/logout");
+    await page.getByRole("button", { name: "End chat" }).click();
+    await expect(page.getByRole("button", { name: "Sign in again" })).toBeVisible();
+    await expect(page.locator(".support-layout")).toHaveCount(0);
+    await expect(page.getByText(email)).toHaveCount(0);
+    await expect(page.getByRole("img", { name: "private.png" })).toHaveCount(0);
+  });
+}

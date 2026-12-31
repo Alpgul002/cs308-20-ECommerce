@@ -119,3 +119,24 @@ it("rechecks the sales role before showing the catalog or pricing action", async
   expect(host.querySelector(".sales-summary")).toBeNull();
   expect(button("Manage prices")).toBeUndefined();
 });
+
+it.each([null, "support_agent"])("removes the old agent's queue on logout or account switch to %s", async (next) => {
+  role = "support_agent";
+  const original = fetch;
+  let id = 1;
+  vi.stubGlobal("fetch", (url, options) => {
+    if (url === "/api/support/chats") return Promise.resolve(Response.json({
+      waiting: [{ id: 5, requestedAt: "2026-12-01T10:00:00Z", customerName: "Private buyer" }], active: []
+    }));
+    if (url === "/api/auth/me" && role) return Promise.resolve(Response.json({ user: { id, role, name: "Agent" } }));
+    return original(url, options);
+  });
+  await act(async () => root.render(<App />));
+  await click("Support dashboard");
+  expect(host.textContent).toContain("Private buyer");
+  id = 2;
+  role = next;
+  await focus();
+  expect(host.textContent).not.toContain("Private buyer");
+  expect(host.querySelector(".support-dashboard")).toBeNull();
+});
