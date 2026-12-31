@@ -1,10 +1,76 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { formatPrice } from "./cart.js";
 import { fetchJson } from "./api.js";
 import { deliveryStatusLabel } from "./orderHistory.js";
 import { useRemote } from "./storefront.js";
 
 const transitions = { processing: "in-transit", "in-transit": "delivered" };
+
+// Delivery rows contain purchase names and quantities, but only the order
+// snapshot has unit prices. Request those only when the manager expands a card.
+function DeliveryItems({ delivery, onAccessError }) {
+  const [open, setOpen] = useState(false);
+  const [prices, setPrices] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!open || prices || failed) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetchJson(`/api/orders/${delivery.orderId}`, { signal })
+      .then(({ order }) => {
+        if (signal.aborted) return;
+        if (order.id !== delivery.orderId) throw new Error("Unexpected order");
+        setPrices(new Map(order.items.map(({ productId, unitPriceCents, lineTotalCents }) =>
+          [productId, { unitPriceCents, lineTotalCents }])));
+      })
+      .catch((error) => {
+        if (signal.aborted) return;
+        if (error.status === 401 || error.status === 403) onAccessError(error.status);
+        else setFailed(true);
+      });
+    return () => controller.abort();
+  }, [open, prices, failed, delivery.orderId, onAccessError]);
+
+  return (
+    <>
+      <ul className="order-history-items delivery-items" aria-label="Purchased products">
+        {delivery.items.map(({ productId, name, quantity }) => (
+          <li className="checkout-item" key={productId}>
+            <div><strong>{name}</strong><span>Product ID {productId}</span></div>
+            <strong>Quantity {quantity}</strong>
+          </li>
+        ))}
+      </ul>
+      <details className="delivery-prices" onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary>Purchase prices</summary>
+        {failed ? (
+          <div>
+            <p role="alert">Could not load purchase prices.</p>
+            <button type="button" className="outline-button" onClick={() => {
+              setFailed(false);
+            }}>Retry prices</button>
+          </div>
+        ) : prices ? (
+          <dl>
+            {delivery.items.map(({ productId, name }) => {
+              const price = prices.get(productId);
+              return (
+                <div key={productId}>
+                  <dt>{name} ({productId})</dt>
+                  <dd>{Number.isInteger(price?.unitPriceCents) && Number.isInteger(price?.lineTotalCents)
+                    ? <>{formatPrice(price.unitPriceCents)} each · Line total <strong>{formatPrice(price.lineTotalCents)}</strong></>
+                    : "Price unavailable"}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        ) : open && <p role="status">Loading purchase prices…</p>}
+      </details>
+    </>
+  );
+}
 
 function DeliveryCard({ delivery, onAccessError }) {
   const [current, setCurrent] = useState(delivery);
@@ -41,7 +107,7 @@ function DeliveryCard({ delivery, onAccessError }) {
         onAccessError(failure.status);
       } else if (failure.status === 409 && failure.code === "invalid_transition") {
         const { currentStatus, allowedNext } = failure.details;
-        setCurrent((previous) => ({ ...previous, status: currentStatus, nextStatus: allowedNext }));
+        setCurrent((previous) => ({ ...previous, status: currentStatus, completed: currentStatus === "delivered", nextStatus: allowedNext }));
         setError(`This delivery changed since you opened it. Current status: ${deliveryStatusLabel(currentStatus)}.`);
         if (!allowedNext) heading.current.focus();
       } else if (failure.status === 409) {
@@ -61,18 +127,18 @@ function DeliveryCard({ delivery, onAccessError }) {
 
   const titleId = `delivery-order-${current.orderId}`;
   return (
-    <article className="order-history-card" aria-labelledby={titleId}>
+    <article className="order-history-card" data-completed={current.completed} aria-labelledby={titleId}>
       <header className="order-history-header">
         <h2 id={titleId} ref={heading} tabIndex={-1}>Order #{current.orderId}</h2>
         <p className="order-delivery-status">Delivery status <strong>{deliveryStatusLabel(current.status)}</strong></p>
       </header>
-      <ul className="order-history-items delivery-items" aria-label="Purchased products">
-        {current.items.map(({ productId, name, quantity }) => (
-          <li className="checkout-item" key={productId}>
-            <div><strong>{name}</strong><span>Quantity {quantity}</span></div>
-          </li>
-        ))}
-      </ul>
+      <dl className="delivery-facts">
+        <div><dt>Delivery ID</dt><dd>{current.deliveryId}</dd></div>
+        <div><dt>Customer ID</dt><dd>{current.customer.id}</dd></div>
+        <div><dt>Completed</dt><dd>{current.completed ? "Yes" : "No"}</dd></div>
+        <div><dt>Total price</dt><dd>{formatPrice(current.totalCents)}</dd></div>
+      </dl>
+      <DeliveryItems delivery={current} onAccessError={onAccessError} />
       <dl className="order-history-details">
         <div>
           <dt>Delivery address</dt>
