@@ -20,8 +20,9 @@ function ChatFile({ file, onLoad }) {
 
 // The conversation and the message box, shared by the customer's window and the agent's screen.
 // `names` gives each sender's label; messages from `self` are on the right.
-export default function ChatThread({ messages, self, names, intro, footer, closed, placeholder, onSend, onSendFile, inputRef }) {
+export default function ChatThread({ messages, self, names, intro, footer, closed, placeholder, onSend, onSendFile, inputRef, paused = false }) {
   const [text, setText] = useState("");
+  const sending = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const log = useRef(null);
@@ -34,7 +35,8 @@ export default function ChatThread({ messages, self, names, intro, footer, close
   useEffect(scrollDown, [lastId, pending]);
 
   async function submit(send) {
-    if (pending) return false;
+    if (paused || sending.current) return false;
+    sending.current = true;
     setPending(true);
     setError("");
     try {
@@ -44,6 +46,7 @@ export default function ChatThread({ messages, self, names, intro, footer, close
       setError(failure.message);
       return false;
     } finally {
+      sending.current = false;
       setPending(false);
       input.current?.focus();
     }
@@ -53,7 +56,7 @@ export default function ChatThread({ messages, self, names, intro, footer, close
     event?.preventDefault();
     const body = text.trim();
     // The text stays in the box until the server has it.
-    if (body && await submit(() => onSend(body))) setText("");
+    if (body && await submit(() => onSend(body))) setText((draft) => draft === text ? "" : draft);
   }
 
   function sendPicked(event) {
@@ -73,12 +76,12 @@ export default function ChatThread({ messages, self, names, intro, footer, close
             {file && <ChatFile file={file} onLoad={scrollDown} />}
           </div>
         ))}
-        {typeof footer === "function" ? footer((body) => submit(() => onSend(body)), pending) : footer}
+        {typeof footer === "function" ? footer((body) => submit(() => onSend(body)), paused || pending) : footer}
       </div>
       {error && <p className="chat-error" role="alert">{error}</p>}
       {!closed && (
         <form className="chat-composer" onSubmit={sendTyped}>
-          <button type="button" className="chat-icon-button" disabled={pending} aria-label="Send a file"
+          <button type="button" className="chat-icon-button" disabled={paused || pending} aria-label="Send a file"
             title="PDF, image or video up to 10 MB" onClick={() => picker.current.click()}><Paperclip size={19} /></button>
           <input ref={picker} type="file" hidden accept={FILE_TYPES} onChange={sendPicked} />
           <textarea ref={input} rows={1} maxLength={2000} aria-label="Message" placeholder={placeholder} value={text}
@@ -86,7 +89,7 @@ export default function ChatThread({ messages, self, names, intro, footer, close
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) sendTyped(event);
             }} />
-          <button type="submit" className="chat-icon-button chat-send" disabled={pending || !text.trim()} aria-label="Send message">
+          <button type="submit" className="chat-icon-button chat-send" disabled={paused || pending || !text.trim()} aria-label="Send message">
             <SendHorizontal size={19} />
           </button>
         </form>
