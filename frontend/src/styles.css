@@ -1493,3 +1493,31 @@ label.saved-address-choice { cursor: pointer; }
 .formal-invoice-totals dd { margin: 0; }
 .formal-invoice-grand { padding-top: 8px; border-top: 1px solid var(--border); color: var(--ink) !important; font-size: 16px; font-weight: 800; }
 .formal-invoice-note { margin: 0; color: var(--muted); font-size: 12px; }
+
+.delivery-page .order-history-card { overflow-wrap: anywhere; }
+.delivery-page [data-completed=true] .order-delivery-status strong { background: #e3f7ef; color: #126344; }
+.delivery-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px;
+  margin: 18px 0 0;
+  background: #f7f6fc;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.delivery-facts dt, .delivery-page .delivery-items span { color: #635d79; font-size: 13px; }
+.delivery-facts dd { margin: 5px 0 0; font-weight: 750; }
+.delivery-items .checkout-item { justify-content: space-between; }
+.delivery-items .checkout-item > strong { flex-shrink: 0; }
+.delivery-prices { font-size: 14px; }
+.delivery-prices summary { cursor: pointer; padding: 14px 0; color: #573ac4; font-weight: 700; }
+.delivery-prices summary:focus-visible { outline: 3px solid #9d8aff; outline-offset: 2px; }
+.delivery-prices dl { margin: 0; }
+.delivery-prices dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 8px 0; }
+.delivery-prices dd { margin: 0; font-variant-numeric: tabular-nums; }
+.delivery-page .order-history-details { margin-top: 6px; }
+@media (max-width: 600px) {
+  .delivery-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .delivery-items .checkout-item { flex-wrap: wrap; }
+}

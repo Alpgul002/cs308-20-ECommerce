@@ -11,7 +11,10 @@ const customer = { id: 2, role: "customer", name: "Demo Customer", email: "custo
 function delivery(id, status, nextStatus) {
   return {
     deliveryId: id, orderId: id, status, nextStatus, deliveryAddress: "42 Example Street",
-    items: [{ productId: "p-101", name: "Studio Headphones", quantity: 2 }]
+    customer: { id: 27, name: "Private Buyer", email: "private@example.test" },
+    totalCents: 4118, completed: status === "delivered",
+    items: [{ productId: "p-101", name: "Studio Headphones", quantity: 2 },
+      { productId: "p-102", name: "Portable Speaker", quantity: 3 }]
   };
 }
 
@@ -41,7 +44,7 @@ async function click(label) {
   await flush();
 }
 
-function mockApi({ user = manager, list = () => json({ deliveries: [processing, inTransit, delivered] }),
+function mockApi({ user = manager, order = () => failure(404), list = () => json({ deliveries: [processing, inTransit, delivered] }),
   patch = () => json({ delivery: { ...processing, status: "in-transit", nextStatus: "delivered" } }) } = {}) {
   const fetch = vi.fn(async (url, request) => {
     if (url === "/api/auth/me") return user ? json({ user }) : failure(401);
@@ -49,6 +52,7 @@ function mockApi({ user = manager, list = () => json({ deliveries: [processing, 
     if (url === "/api/cart") return json({ items: [] });
     if (url === "/api/categories") return json({ categories: [] });
     if (url.startsWith("/api/products")) return json({ products: [] });
+    if (url.startsWith("/api/orders/")) return order(url);
     if (url === "/api/deliveries") return list();
     if (url.startsWith("/api/deliveries/")) return patch(url, request);
     if (url === "/api/orders") return json({ orders: [{
@@ -176,6 +180,7 @@ describe("delivery list and transitions", () => {
     await render(<DeliveryManagementPage />);
     await click("Mark order #11 as In transit");
     expect(row(11).querySelector('[role="alert"]').textContent).toContain("Current status: Delivered.");
+    expect(row(11).textContent).toContain("CompletedYes");
     expect(row(11).querySelector("button")).toBeNull();
     expect(button("Mark order #12 as Delivered").disabled).toBe(false);
   });
@@ -213,5 +218,89 @@ describe("delivery list and transitions", () => {
     expect(row(11).querySelector('[role="alert"]').textContent).toContain("Could not update this delivery");
     expect(button("Mark order #11 as In transit").disabled).toBe(false);
     expect(button("Mark order #12 as Delivered").disabled).toBe(false);
+  });
+});
+
+describe("delivery information", () => {
+  const snapshot = () => json({ order: {
+    id: 11, payment: { cardLast4: "9876" },
+    items: [
+      { productId: "p-102", unitPriceCents: 550, lineTotalCents: 1650 },
+      { productId: "p-101", unitPriceCents: 1234, lineTotalCents: 2468 }
+    ]
+  } });
+
+  async function expand() {
+    await act(async () => row(11).querySelector("summary").click());
+    await flush();
+  }
+
+  it("shows delivery and customer IDs, total and each purchased quantity without private data", async () => {
+    const fetch = mockApi();
+    await render(<DeliveryManagementPage />);
+    const card = row(11);
+    expect([...card.querySelectorAll(".delivery-facts dd")].map((item) => item.textContent))
+      .toEqual(["11", "27", "No", "$41.18"]);
+    expect(card.textContent).not.toContain("Private Buyer");
+    expect(card.textContent).not.toContain("private@example.test");
+    expect(card.textContent).toContain("42 Example Street");
+    expect(card.querySelectorAll("li")[0].textContent).toMatch(/Studio Headphones.*p-101.*Quantity 2/);
+    expect(card.querySelectorAll("li")[1].textContent).toMatch(/Portable Speaker.*p-102.*Quantity 3/);
+    expect(row(13).textContent).toContain("CompletedYes");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses historical prices matched by product ID and retains them across transitions", async () => {
+    const fetch = mockApi({ order: snapshot, patch: () => json({ delivery: delivery(11, "in-transit", "delivered") }) });
+    await render(<DeliveryManagementPage />);
+    await expand();
+    expect([...row(11).querySelectorAll(".delivery-prices dd")].map((item) => item.textContent))
+      .toEqual(["$12.34 each · Line total $24.68", "$5.50 each · Line total $16.50"]);
+    expect(row(11).textContent).not.toContain("9876");
+    await click("Mark order #11 as In transit");
+    expect(row(11).textContent).toContain("$24.68");
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/deliveries", "/api/orders/11", "/api/deliveries/11"]);
+  });
+
+  it("shows completion immediately and prevents another transition", async () => {
+    mockApi({ patch: () => json({ delivery: delivery(12, "delivered", null) }) });
+    await render(<DeliveryManagementPage />);
+    await click("Mark order #12 as Delivered");
+    expect(row(12).textContent).toContain("CompletedYes");
+    expect(row(12).querySelector("button")).toBeNull();
+  });
+
+  it("stops offering transitions after a concurrent customer cancellation", async () => {
+    mockApi({ patch: () => failure(409, { code: "invalid_transition", currentStatus: "cancelled", allowedNext: null }) });
+    await render(<DeliveryManagementPage />);
+    await click("Mark order #11 as In transit");
+    expect(row(11).textContent).toContain("Cancelled");
+    expect(row(11).textContent).toContain("CompletedNo");
+    expect(row(11).querySelector("button")).toBeNull();
+  });
+
+  it("retries historical prices independently of shipment controls", async () => {
+    mockApi({ order: vi.fn().mockImplementationOnce(() => failure(500)).mockImplementation(snapshot) });
+    await render(<DeliveryManagementPage />);
+    await expand();
+    expect(row(11).textContent).toContain("Could not load purchase prices");
+    expect(button("Mark order #11 as In transit").disabled).toBe(false);
+    await click("Retry prices");
+    expect(row(11).textContent).toContain("$12.34 each");
+  });
+
+  it.each([401, 403])("clears delivery details when price access returns %s", async (status) => {
+    mockApi({ order: () => failure(status) });
+    await render(<DeliveryManagementPage />);
+    await expand();
+    expect(row(11)).toBeNull();
+    expect(container.textContent).toContain(status === 401 ? "session expired" : "Only product managers");
+  });
+
+  it.each(["sales_manager", "support_agent"])("hides deliveries for %s", async (role) => {
+    const fetch = mockApi({ user: { ...manager, role } });
+    await render(<App />);
+    expect(button("Manage deliveries")).toBeUndefined();
+    expect(fetch.mock.calls.some(([url]) => url.startsWith("/api/deliveries"))).toBe(false);
   });
 });
