@@ -25,7 +25,8 @@ export function fileSize(bytes) {
 // Calls onChange whenever the server says something changed, and after every reconnect, so
 // nothing sent while the connection was down is missed. Only the visible tab stays connected:
 // browsers allow six connections per site, and hidden tabs would use them all up.
-export function useServerEvents(url, onChange, refreshOnClose = false) {
+export function useServerEvents(url, onChange, refreshOnClose = false, suspended = false) {
+  const [interrupted, setInterrupted] = useState(false);
   const handler = useRef(onChange);
   handler.current = onChange;
   const [attempt, setAttempt] = useState(0);
@@ -36,23 +37,35 @@ export function useServerEvents(url, onChange, refreshOnClose = false) {
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
   useEffect(() => {
+    if (!url) setInterrupted(false);
+    if (url && suspended) { setInterrupted(true); return; }
     if (!url || hidden || typeof EventSource === "undefined") return;
     let timer;
+    let active = true;
     const source = new EventSource(url);
-    source.onmessage = () => handler.current();
+    source.onmessage = () => {
+      if (!active) return;
+      // The server sends an initial event on each connection, including reconnects.
+      setInterrupted(false);
+      handler.current();
+    };
     source.onerror = () => {
+      if (!active) return;
+      setInterrupted(true);
       // The browser reconnects by itself unless the server answered with an error.
       if (source.readyState === EventSource.CLOSED) {
-        // EventSource hides the HTTP status. Recheck agent access through the JSON API.
+        // EventSource hides the HTTP status. Recheck access and conversation state through the JSON API.
         if (refreshOnClose) handler.current();
         timer = setTimeout(() => setAttempt((n) => n + 1), 5000);
       }
     };
     return () => {
+      active = false;
       clearTimeout(timer);
       source.close();
     };
-  }, [url, hidden, attempt, refreshOnClose]);
+  }, [url, hidden, attempt, refreshOnClose, suspended]);
+  return interrupted;
 }
 
 // Holds the newest answer. A slow, older request can never put an old conversation back.

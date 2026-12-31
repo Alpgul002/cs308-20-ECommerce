@@ -234,3 +234,65 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole("img", { name: "private.png" })).toHaveCount(0);
   });
 }
+
+for (const width of [1280, 390]) {
+  test(`support draft survives offline recovery without automatic sends at ${width}px`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 390) {
+      const customer = demoCustomer();
+      const db = createDatabase(process.env.E2E_DB_FILE);
+      try {
+        await registerCustomer(db, validateRegistration(customer), { rounds: FAST_ROUNDS });
+      } finally {
+        db.close();
+      }
+      const { email, password } = customer;
+      expect((await page.request.post("/api/auth/login", { data: { email, password } })).ok()).toBe(true);
+    }
+
+    const base = "/api/support/chat";
+    let posts = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === base + "/messages") posts++;
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open support chat" }).click();
+    const chat = page.getByRole("dialog", { name: "Support chat" });
+    const box = chat.getByLabel("Message", { exact: true });
+    const send = chat.getByRole("button", { name: "Send message" });
+    await box.fill("First question");
+    await send.click();
+    await expect(chat.getByText("First question", { exact: true })).toBeVisible();
+    await box.fill("Draft after interruption");
+    await context.setOffline(true);
+    await expect(chat.getByRole("status")).toContainText("Offline");
+    await expect(send).toBeDisabled();
+    await noOverflow(page);
+
+    // Delay the real stream handshake to observe the recovery state deterministically.
+    const reconnect = Promise.withResolvers();
+    await page.route("**/api/support/chat/events?*", async (route) => {
+      await reconnect.promise;
+      await route.continue();
+    }, { times: 1 });
+    await context.setOffline(false);
+    try {
+      await expect(chat.getByRole("status")).toContainText("reconnecting");
+      await expect(box).toHaveValue("Draft after interruption");
+      await noOverflow(page);
+    } finally {
+      reconnect.resolve();
+    }
+    await expect(chat.getByRole("status")).toContainText("Orbit bot");
+    await expect(send).toBeEnabled();
+    expect(posts).toBe(1);
+    await send.click();
+    await expect(box).toHaveValue("");
+    await expect(chat.getByText("Draft after interruption", { exact: true })).toHaveCount(1);
+    const { chat: saved } = await (await page.request.get(base)).json();
+    expect(saved.messages.filter((m) => m.sender === "customer").map((m) => m.body))
+      .toEqual(["First question", "Draft after interruption"]);
+    expect(posts).toBe(2);
+    await noOverflow(page);
+  });
+}

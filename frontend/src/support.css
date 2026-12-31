@@ -147,3 +147,6 @@
   .support-panel + .support-launcher { display: none; }
   .support-launcher { right: 16px; bottom: 16px; }
 }
+
+.support-panel > header [role="status"] { display: block; overflow-wrap: anywhere; }
+.support-panel .chat-error button { color: inherit; text-decoration: underline; font-weight: 700; }

@@ -258,3 +258,109 @@ it("keeps access on network errors and clears only the unavailable chat on 404",
   expect(host.querySelector(".support-lists")).toBeTruthy();
   expect(streams[0].closed).toBeFalsy();
 });
+
+const visitor = { id: 9, name: "Test Visitor", role: "customer" };
+const history = { chat: { id: 7, status: "bot", messages: [message(1, "customer", "Earlier question")] } };
+const chatRoute = "GET /api/support/chat";
+const sendRoute = "POST /api/support/chat/messages";
+
+it("announces initial loading, offers retry on failure and restores history", async () => {
+  const read = Promise.withResolvers();
+  routes[chatRoute] = () => read.promise;
+  await render(<SupportChat user={null} />);
+  await click("Open support chat");
+  expect(host.querySelector('[role="status"]').textContent).toContain("Loading conversation");
+  await write("Draft");
+  expect(button("Send message").disabled).toBe(true);
+  await act(async () => read.reject(new TypeError()));
+  expect(host.querySelector('[role="alert"]').textContent).toContain("Cannot reach");
+  routes[chatRoute] = history;
+  await click("Retry loading");
+  expect(host.textContent).toContain("Earlier question");
+  expect(host.querySelector("textarea").value).toBe("Draft");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it.each([null, visitor])("retains history and drafts through stream recovery for %j", async (user) => {
+  routes[chatRoute] = history;
+  await render(<SupportChat user={user} />);
+  await click("Open support chat");
+  await write("Not sent yet");
+  await act(async () => streams[0].onerror());
+  expect(host.textContent).toContain("reconnecting");
+  expect(host.textContent).toContain("Earlier question");
+  expect(button("Send message").disabled).toBe(true);
+  routes[chatRoute] = { chat: { ...history.chat, messages: [...history.chat.messages, message(2, "bot", "Recovered reply")] } };
+  await push();
+  expect(host.textContent).not.toContain("reconnecting");
+  expect(host.textContent).toContain("Recovered reply");
+  expect(host.querySelector("textarea").value).toBe("Not sent yet");
+  expect(button("Send message").disabled).toBe(false);
+  expect(calls("POST")).toEqual([]);
+});
+
+it("submits once, retains an uncertain draft and never resends it on reconnect", async () => {
+  const send = Promise.withResolvers();
+  routes[chatRoute] = history;
+  routes[sendRoute] = () => send.promise;
+  await render(<SupportChat user={visitor} />);
+  await click("Open support chat");
+  await write("Is this available?");
+  await act(async () => {
+    button("Send message").click();
+    button("Send message").click();
+  });
+  await act(async () => send.reject(new TypeError()));
+  await act(async () => window.dispatchEvent(new Event("offline")));
+  expect(host.textContent).toContain("Offline");
+  expect(streams[0].closed).toBe(true);
+  await act(async () => window.dispatchEvent(new Event("online")));
+  expect(host.textContent).toContain("reconnecting");
+  await push();
+  expect(host.querySelector("textarea").value).toBe("Is this available?");
+  expect(calls("POST")).toEqual(["/api/support/chat/messages"]);
+});
+
+it("discards private drafts, history and late responses on account changes", async () => {
+  routes[chatRoute] = history;
+  await render(<SupportChat user={visitor} />);
+  await click("Open support chat");
+  await write("Private draft");
+  const read = Promise.withResolvers();
+  routes[chatRoute] = () => read.promise;
+  await push();
+  routes[chatRoute] = { chat: null };
+  await render(<SupportChat user={{ ...visitor, id: 10 }} />);
+  await click("Open support chat");
+  await act(async () => read.resolve(history));
+  expect(host.textContent).not.toContain("Earlier question");
+  expect(host.querySelector("textarea").value).toBe("");
+  expect(streams[0].closed).toBe(true);
+});
+
+it.each([401, 403])("removes the private thread on HTTP %s", async (status) => {
+  routes[chatRoute] = history;
+  await render(<SupportChat user={visitor} />);
+  await click("Open support chat");
+  await write("Private draft");
+  routes[chatRoute] = () => Response.json({ error: "Denied" }, { status });
+  await push();
+  expect(host.textContent).toContain("Chat access lost");
+  expect(host.textContent).not.toContain("Earlier question");
+  expect(host.querySelector("textarea")).toBeNull();
+  expect(streams[0].closed).toBe(true);
+});
+
+it("rechecks history after a rejected stream and stops retrying a vanished session", async () => {
+  routes[chatRoute] = history;
+  await render(<SupportChat user={visitor} />);
+  await click("Open support chat");
+  await write("Private draft");
+  routes[chatRoute] = { chat: null };
+  streams[0].readyState = EventSource.CLOSED;
+  await act(async () => streams[0].onerror());
+  expect(host.textContent).not.toContain("Earlier question");
+  expect(streams[0].closed).toBe(true);
+  expect(host.querySelector("textarea").value).toBe("");
+  expect(host.textContent).not.toContain("reconnecting");
+});
