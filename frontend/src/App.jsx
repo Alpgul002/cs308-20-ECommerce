@@ -14,6 +14,7 @@ import RegistrationPage from "./RegistrationPage.jsx";
 import CommentModerationPage from "./CommentModerationPage.jsx";
 import DeliveryManagementPage from "./DeliveryManagementPage.jsx";
 import InventoryPage from "./InventoryPage.jsx";
+import SalesDashboard from "./SalesDashboard.jsx";
 import PriceManagementPage from "./PriceManagementPage.jsx";
 import SupportChat from "./SupportChat.jsx";
 import SupportDashboardPage from "./SupportDashboardPage.jsx";
@@ -39,7 +40,7 @@ const workspaces = new Map([
   }],
   ["sales_manager", {
     title: "Sales manager",
-    entries: [{ id: "prices", label: "Prices", Screen: PriceManagementPage }, { id: "sales", label: "Sales dashboard" }]
+    entries: [{ id: "prices", label: "Prices", Screen: PriceManagementPage }, { id: "sales", label: "Sales dashboard", Screen: SalesDashboard }]
   }],
   ["support_agent", { title: "Support agent", entries: [{ id: "support", label: "Support dashboard", Screen: SupportDashboardPage }] }]
 ]);

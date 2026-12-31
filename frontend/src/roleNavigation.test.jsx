@@ -35,7 +35,7 @@ it.each([
   [null, null, null],
   ["customer", "Customer", null],
   ["product_manager", "Product manager", null],
-  ["sales_manager", "Sales manager", "Sales dashboard"],
+  ["sales_manager", "Sales manager", null],
   ["support_agent", "Support agent", null],
   ["unknown", null, null]
 ])("limits navigation to the active role %s", async (current, label, planned) => {
@@ -44,6 +44,7 @@ it.each([
   expect(host.querySelector(".role-nav")?.getAttribute("aria-label") ?? null).toBe(label);
   expect(button(role ? "My profile" : "Sign in")).toBeDefined();
   expect(Boolean(button("Manage deliveries"))).toBe(role === "product_manager");
+  expect(Boolean(button("Sales dashboard"))).toBe(role === "sales_manager");
   expect(Boolean(button("Inventory"))).toBe(role === "product_manager");
   expect(Boolean(button("Moderate comments"))).toBe(role === "product_manager");
   expect(Boolean(button("My orders"))).toBe(role === "customer");
@@ -90,4 +91,31 @@ it("removes the active staff view on session expiry", async () => {
   await focus();
   expect(host.textContent).toContain("ACCOUNT SIGN-IN");
   expect(host.textContent).not.toContain("Manage deliveries");
+});
+
+it("counts products rather than units and opens the existing pricing workspace", async () => {
+  role = "sales_manager";
+  await act(async () => root.render(<App />));
+  const original = fetch;
+  vi.stubGlobal("fetch", (url, options) => url === "/api/products?sort=name"
+    ? Response.json({ products: [{ stock: 7 }, { stock: 0 }, { stock: 1 }] })
+    : original(url, options));
+  await click("Sales dashboard");
+  expect([...host.querySelectorAll(".sales-summary dd")].map((node) => node.textContent)).toEqual(["3", "2", "1"]);
+  vi.stubGlobal("fetch", original);
+  await click("Manage prices");
+  expect(host.querySelector("h1").textContent).toBe("Prices");
+  await click("Back to store");
+  await click("Sales dashboard");
+  expect(host.querySelector(".sales-summary dd").textContent).toBe("0");
+});
+
+it("rechecks the sales role before showing the catalog or pricing action", async () => {
+  role = "sales_manager";
+  await act(async () => root.render(<App />));
+  role = "customer";
+  await click("Sales dashboard");
+  expect(host.textContent).toContain("Only sales managers");
+  expect(host.querySelector(".sales-summary")).toBeNull();
+  expect(button("Manage prices")).toBeUndefined();
 });

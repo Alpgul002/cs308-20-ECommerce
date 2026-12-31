@@ -100,3 +100,18 @@
 .removal-actions .remove-product { background: #ad2941; color: white; border-color: transparent; }
 .removal-actions .remove-product:hover:not(:disabled) { background: #891c30; }
 .removal-actions button:disabled { opacity: .65; }
+
+.sales-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  margin: 0 0 24px;
+}
+.sales-summary > div {
+  padding: 22px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.sales-summary dt { font-size: 14px; font-weight: 700; }
+.sales-summary dd { margin: 8px 0 0; color: #674be3; font-size: 32px; font-weight: 800; }
