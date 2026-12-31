@@ -25,7 +25,7 @@ export function fileSize(bytes) {
 // Calls onChange whenever the server says something changed, and after every reconnect, so
 // nothing sent while the connection was down is missed. Only the visible tab stays connected:
 // browsers allow six connections per site, and hidden tabs would use them all up.
-export function useServerEvents(url, onChange) {
+export function useServerEvents(url, onChange, refreshOnClose = false) {
   const handler = useRef(onChange);
   handler.current = onChange;
   const [attempt, setAttempt] = useState(0);
@@ -42,13 +42,17 @@ export function useServerEvents(url, onChange) {
     source.onmessage = () => handler.current();
     source.onerror = () => {
       // The browser reconnects by itself unless the server answered with an error.
-      if (source.readyState === EventSource.CLOSED) timer = setTimeout(() => setAttempt((n) => n + 1), 5000);
+      if (source.readyState === EventSource.CLOSED) {
+        // EventSource hides the HTTP status. Recheck agent access through the JSON API.
+        if (refreshOnClose) handler.current();
+        timer = setTimeout(() => setAttempt((n) => n + 1), 5000);
+      }
     };
     return () => {
       clearTimeout(timer);
       source.close();
     };
-  }, [url, hidden, attempt]);
+  }, [url, hidden, attempt, refreshOnClose]);
 }
 
 // Holds the newest answer. A slow, older request can never put an old conversation back.
