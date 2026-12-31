@@ -12,8 +12,9 @@ export async function register(api, customer = demoCustomer()) {
   return customer;
 }
 
-export async function pay(api, key = randomUUID()) {
+export async function pay(api, key = randomUUID(), invoice) {
   return api.post("/api/checkout", { headers: { "Idempotency-Key": key }, data: {
+    invoice,
     payment: { cardNumber: TEST_CARDS.approved, cardHolder: "Demo Buyer", expiryMonth: 12, expiryYear: 2099, cvc: "123" }
   } });
 }

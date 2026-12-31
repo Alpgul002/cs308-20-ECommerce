@@ -33,6 +33,12 @@ function button(label, within = container) {
     (item.getAttribute("aria-label") ?? item.textContent.trim()) === label);
 }
 
+function expectCardActions(id, transition) {
+  const labels = [...row(id).querySelectorAll("button")].map((node) =>
+    node.getAttribute("aria-label") ?? node.textContent.trim());
+  expect(labels).toEqual([...(transition ? [transition] : []), "View invoice", "Download PDF invoice"]);
+}
+
 function row(id) {
   return container.querySelector(`[aria-labelledby="delivery-order-${id}"]`);
 }
@@ -146,11 +152,11 @@ describe("delivery list and transitions", () => {
     expect(row(11).textContent).toContain("Studio Headphones");
     expect(row(11).textContent).toContain("Quantity 2");
     expect(row(11).textContent).toContain("42 Example Street");
-    expect(row(11).querySelectorAll("button")).toHaveLength(1);
+    expectCardActions(11, "Mark order #11 as In transit");
     expect(button("Mark order #11 as In transit", row(11))).toBeDefined();
-    expect(row(12).querySelectorAll("button")).toHaveLength(1);
+    expectCardActions(12, "Mark order #12 as Delivered");
     expect(button("Mark order #12 as Delivered", row(12))).toBeDefined();
-    expect(row(13).querySelector("button")).toBeNull();
+    expectCardActions(13);
   });
 
   it("sends one transition, keeps other rows active, and updates from the server", async () => {
@@ -181,7 +187,7 @@ describe("delivery list and transitions", () => {
     await click("Mark order #11 as In transit");
     expect(row(11).querySelector('[role="alert"]').textContent).toContain("Current status: Delivered.");
     expect(row(11).textContent).toContain("CompletedYes");
-    expect(row(11).querySelector("button")).toBeNull();
+    expectCardActions(11);
     expect(button("Mark order #12 as Delivered").disabled).toBe(false);
   });
 
@@ -267,7 +273,7 @@ describe("delivery information", () => {
     await render(<DeliveryManagementPage />);
     await click("Mark order #12 as Delivered");
     expect(row(12).textContent).toContain("CompletedYes");
-    expect(row(12).querySelector("button")).toBeNull();
+    expectCardActions(12);
   });
 
   it("stops offering transitions after a concurrent customer cancellation", async () => {
@@ -302,5 +308,88 @@ describe("delivery information", () => {
     await render(<App />);
     expect(button("Manage deliveries")).toBeUndefined();
     expect(fetch.mock.calls.some(([url]) => url.startsWith("/api/deliveries"))).toBe(false);
+  });
+});
+
+describe("manager invoice access", () => {
+  const invoice = (orderId) => json({ invoice: {
+    orderId, number: `Invoice-${orderId}`, issuedAt: "2026-12-01T10:00:00Z", currency: "USD",
+    deliveryAddress: "12 Example Road", totalCents: 2468,
+    items: [{ productId: "p-101", name: "Historical name", quantity: 2, unitPriceCents: 1234, lineTotalCents: 2468 }],
+    customer: { email: "private@example.test" }, payment: { cardLast4: "9876" }
+  } });
+  const action = (id, label) => act(async () => button(label, row(id)).click());
+
+  it("loads only the requested order once, hides private fields and retains the invoice across shipping", async () => {
+    let finish;
+    const order = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    mockApi({ order });
+    await render(<DeliveryManagementPage />);
+    expect(order).not.toHaveBeenCalled();
+    const view = button("View invoice", row(11));
+    await act(async () => { view.click(); view.click(); });
+    expect(order).toHaveBeenCalledExactlyOnceWith("/api/orders/11/invoice");
+    expect(row(11).textContent).toContain("Loading invoice");
+    await act(async () => finish(invoice(11)));
+    expect(row(11).textContent).toContain("Invoice-11");
+    expect(row(11).textContent).toContain("$12.34");
+    expect(row(11).textContent).not.toMatch(/private@example|9876/);
+    expect(row(12).textContent).not.toContain("Invoice-11");
+    await click("Mark order #11 as In transit");
+    expect(row(11).textContent).toContain("Invoice-11");
+    expect(button("Mark order #11 as Delivered")).toBeDefined();
+    await action(11, "Hide invoice");
+    expect(row(11).textContent).not.toContain("Historical name");
+  });
+
+  it("rejects a mismatched order without displaying its invoice", async () => {
+    mockApi({ order: () => invoice(12) });
+    await render(<DeliveryManagementPage />);
+    await action(11, "View invoice");
+    expect(row(11).textContent).not.toContain("Invoice-12");
+    expect(row(11).querySelector('[role="alert"]').textContent).toContain("Could not load");
+  });
+
+  it("keeps missing invoices and retryable network errors local to their cards", async () => {
+    mockApi({ order: vi.fn().mockResolvedValueOnce(failure(404))
+      .mockRejectedValueOnce(new TypeError()).mockResolvedValueOnce(invoice(12)) });
+    await render(<DeliveryManagementPage />);
+    await action(11, "View invoice");
+    await action(12, "View invoice");
+    expect(row(11).textContent).toContain("This invoice is unavailable");
+    expect(row(12).textContent).toContain("Could not load the invoice");
+    await action(12, "Try again");
+    expect(row(12).textContent).toContain("Invoice-12");
+    expect(button("Mark order #11 as In transit").disabled).toBe(false);
+  });
+
+  it("uses the delivered order PDF endpoint once while pending and allows retry on failure", async () => {
+    let finish;
+    const order = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    mockApi({ order });
+    await render(<DeliveryManagementPage />);
+    const download = button("Download PDF invoice", row(13));
+    await act(async () => { download.click(); download.click(); });
+    expect(order).toHaveBeenCalledExactlyOnceWith("/api/orders/13/invoice.pdf");
+    expect(download.disabled).toBe(true);
+    await act(async () => finish(failure(503)));
+    expect(row(13).textContent).toContain("Could not download");
+    expect(download.disabled).toBe(false);
+    expect(button("Mark order #11 as In transit").disabled).toBe(false);
+  });
+
+  it.each([[401, "View invoice"], [403, "Download PDF invoice"]])("clears open invoices on HTTP %s from %s", async (status, label) => {
+    mockApi({ order: vi.fn().mockResolvedValueOnce(invoice(11)).mockResolvedValueOnce(failure(status)) });
+    const onSignIn = vi.fn();
+    await render(<DeliveryManagementPage onSignIn={onSignIn} />);
+    await action(11, "View invoice");
+    expect(container.textContent).toContain("Invoice-11");
+    await action(12, label);
+    expect(container.textContent).not.toContain("Invoice-11");
+    expect(row(11)).toBeNull();
+    if (status === 401) {
+      await click("Sign in again");
+      expect(onSignIn).toHaveBeenCalledOnce();
+    } else expect(container.textContent).toContain("Only product managers");
   });
 });
