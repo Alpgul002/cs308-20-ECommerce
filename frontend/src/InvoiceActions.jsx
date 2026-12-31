@@ -101,7 +101,7 @@ function invoiceError(error, pdf) {
   }
 }
 
-export default function InvoiceActions({ orderId, onSignIn }) {
+export default function InvoiceActions({ orderId, onSignIn, onAccessError }) {
   const sectionId = useId();
   const viewRequest = useRef(null);
   const pdfRequest = useRef(null);
@@ -115,6 +115,16 @@ export default function InvoiceActions({ orderId, onSignIn }) {
     pdfRequest.current?.abort();
   }, []);
 
+  function reportFailure(error, pdfDownload) {
+    if (onAccessError && (error.status === 401 || error.status === 403)) {
+      // Staff access was lost. Unmount every restricted card, including open invoices.
+      onAccessError(error.status);
+      return;
+    }
+    const update = pdfDownload ? setPdf : setView;
+    update({ status: error.status, error: invoiceError(error, pdfDownload) });
+  }
+
   async function requestInvoice() {
     if (viewRequest.current || expired) return;
     const controller = new AbortController();
@@ -124,7 +134,7 @@ export default function InvoiceActions({ orderId, onSignIn }) {
       const invoice = await loadInvoice(orderId, controller.signal);
       if (!controller.signal.aborted) setView({ invoice });
     } catch (error) {
-      if (!controller.signal.aborted) setView({ status: error.status, error: invoiceError(error, false) });
+      if (!controller.signal.aborted) reportFailure(error, false);
     } finally {
       if (viewRequest.current === controller) viewRequest.current = null;
     }
@@ -150,7 +160,7 @@ export default function InvoiceActions({ orderId, onSignIn }) {
       await downloadInvoice(orderId, controller.signal);
       if (!controller.signal.aborted) setPdf({ started: true });
     } catch (error) {
-      if (!controller.signal.aborted) setPdf({ status: error.status, error: invoiceError(error, true) });
+      if (!controller.signal.aborted) reportFailure(error, true);
     } finally {
       if (pdfRequest.current === controller) pdfRequest.current = null;
     }

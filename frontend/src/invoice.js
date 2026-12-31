@@ -3,6 +3,7 @@ import { fetchJson } from "./api.js";
 export async function loadInvoice(orderId, signal) {
   const { invoice } = await fetchJson(`/api/orders/${orderId}/invoice`, { signal });
   if (!invoice) return null;
+  if (invoice.orderId !== orderId) throw new Error("Invoice does not match the requested order.");
   const { number, orderId: id, issuedAt, deliveryAddress, totalCents, currency, items, seller, buyer, vat } = invoice;
   return {
     number, orderId: id, issuedAt, deliveryAddress, totalCents, currency,

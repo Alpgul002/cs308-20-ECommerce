@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import InvoiceActions from "./InvoiceActions.jsx";
 import { formatPrice } from "./cart.js";
 import { fetchJson } from "./api.js";
 import { deliveryStatusLabel } from "./orderHistory.js";
@@ -155,6 +156,10 @@ function DeliveryCard({ delivery, onAccessError }) {
         {notice && <p role="status">{notice}</p>}
         {error && <p className="order-history-error" role="alert">{error}</p>}
       </div>
+      {/* The list contains paid deliveries. A concurrent cancellation can invalidate a visible row. */}
+      {current.status !== "cancelled" && (
+        <InvoiceActions key={current.orderId} orderId={current.orderId} onAccessError={onAccessError} />
+      )}
     </article>
   );
 }
