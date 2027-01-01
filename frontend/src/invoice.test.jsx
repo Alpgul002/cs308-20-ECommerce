@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import SalesDashboard from "./SalesDashboard.jsx";
 import InvoiceActions from "./InvoiceActions.jsx";
 import OrderConfirmationPage, { confirmationDetails } from "./OrderConfirmationPage.jsx";
 import OrderHistory from "./OrderHistory.jsx";
@@ -246,5 +247,116 @@ describe("formal invoice (SCRUM-45)", () => {
     expect(result.vat).toEqual({ ratePercent: 20, netCents: 21665, vatCents: 4333 });
     expect(result.seller).not.toHaveProperty("email");
     expect(JSON.stringify(result)).not.toMatch(/9876|secret/);
+  });
+});
+
+describe("Sales Manager invoice lookup", () => {
+  const sales = { id: 1, role: "sales_manager" };
+  async function dashboard(handler, onSignIn) {
+    const fetch = stubFetch(async (url, options) => {
+      if (url === "/api/auth/me") return json({ user: sales });
+      if (url === "/api/products?sort=name") return json({ products: [] });
+      return handler(url, options);
+    });
+    await render(<SalesDashboard onSignIn={onSignIn} />);
+    return fetch;
+  }
+
+  async function enter(value) {
+    const input = container.querySelector(".invoice-lookup input");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  it("rejects malformed IDs locally and accepts a ten-digit ID", async () => {
+    const lookup = vi.fn(() => json({}, 404));
+    await dashboard(lookup);
+    for (const value of ["", "0", "01", "-1", "1e2", "2.4", " 17 ", "12345678901"]) {
+      await enter(value);
+      await click("Find invoice");
+      expect(container.querySelector('[aria-invalid="true"]')).toBeTruthy();
+    }
+    expect(lookup).not.toHaveBeenCalled();
+    await enter("1234567890");
+    await click("Find invoice");
+    expect(lookup.mock.calls[0][0]).toBe("/api/orders/1234567890/invoice");
+    expect(container.textContent).toContain("This invoice is unavailable");
+  });
+
+  it.each(["individual", "corporate"])("prints and downloads the selected %s invoice", async (type) => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    const save = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    vi.stubGlobal("URL", class extends URL {
+      static createObjectURL = () => "blob:invoice";
+      static revokeObjectURL = () => {};
+    });
+    const pdf = pdfResponse();
+    vi.spyOn(pdf, "blob").mockResolvedValue({ slice: () => ({ text: async () => "%PDF-" }) });
+    const fetch = await dashboard((url) => url === path ? json({ invoice: {
+      ...invoice, buyer: { type, name: "Example buyer", address: invoice.deliveryAddress }
+    } }) : pdf);
+    await enter("17");
+    await click("Find invoice");
+    expect(container.textContent.toLowerCase()).toContain(type + " invoice");
+    expect(container.textContent).toContain(invoice.number);
+    expect(container.textContent).not.toMatch(/secret|9876/);
+    await click("Print invoice");
+    expect(print).toHaveBeenCalledOnce();
+    await click("Download PDF invoice");
+    expect(fetch.mock.calls.at(-1)[0]).toBe(path + ".pdf");
+    expect(save.mock.contexts[0].download).toBe(invoice.number + ".pdf");
+    await enter("18");
+    expect(container.querySelector(".formal-invoice")).toBeNull();
+  });
+
+  it("aborts superseded lookups, ignores late results and blocks double submission", async () => {
+    const delayed = Promise.withResolvers();
+    const lookup = vi.fn((url) => url === path ? delayed.promise : json({ invoice: { ...invoice, orderId: 18, number: "INV-18" } }));
+    await dashboard(lookup);
+    await enter("17");
+    const submit = button("Find invoice");
+    await act(async () => { submit.click(); submit.click(); });
+    expect(lookup).toHaveBeenCalledOnce();
+    await enter("18");
+    expect(lookup.mock.calls[0][1].signal.aborted).toBe(true);
+    await click("Find invoice");
+    await act(async () => delayed.resolve(json({ invoice })));
+    expect(container.textContent).toContain("INV-18");
+    expect(container.textContent).not.toContain(invoice.number);
+  });
+
+  it("retries network failures and refuses an invoice for a different order", async () => {
+    await dashboard(vi.fn().mockRejectedValueOnce(new TypeError())
+      .mockResolvedValueOnce(json({ invoice: { ...invoice, orderId: 99 } })).mockResolvedValueOnce(json({ invoice })));
+    await enter("17");
+    await click("Find invoice");
+    await click("Try again");
+    expect(container.querySelector(".formal-invoice")).toBeNull();
+    await click("Try again");
+    expect(container.textContent).toContain(invoice.number);
+  });
+
+  it.each(["product_manager", "customer", "support_agent"])("refuses a changed role of %s before fetching", async (role) => {
+    const fetch = await dashboard(vi.fn());
+    fetch.mockResolvedValueOnce(json({ user: { ...sales, role } }));
+    await enter("17");
+    await click("Find invoice");
+    expect(container.textContent).toContain("do not have permission");
+    expect(fetch.mock.calls.some(([url]) => url === path)).toBe(false);
+  });
+
+  it.each([401, 403])("clears the displayed invoice when download returns %s", async (status) => {
+    const signIn = vi.fn();
+    await dashboard((url) => url === path ? json({ invoice }) : json({}, status), signIn);
+    await enter("17");
+    await click("Find invoice");
+    await click("Download PDF invoice");
+    expect(container.querySelector(".formal-invoice, .invoice-lookup")).toBeNull();
+    if (status === 401) {
+      await click("Sign in again");
+      expect(signIn).toHaveBeenCalledOnce();
+    } else expect(container.textContent).toContain("do not have permission");
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { fetchJson } from "./api.js";
 import PriceManagementPage from "./PriceManagementPage.jsx";
+import SalesInvoices from "./SalesInvoices.jsx";
 import "./inventory.css";
 
 function CatalogSummary({ products }) {
@@ -34,7 +35,7 @@ export default function SalesDashboard(props) {
         return;
       }
       const { products } = await fetchJson("/api/products?sort=name", { signal });
-      if (!signal.aborted) setState({ products });
+      if (!signal.aborted) setState({ products, userId: user.id });
     }
     load().catch((error) => {
       if (!signal.aborted) setState({ error: error.status || 500 });
@@ -44,7 +45,7 @@ export default function SalesDashboard(props) {
 
   if (prices) return <PriceManagementPage {...props} />;
   return (
-    <main className="page-container inventory-page">
+    <main className="page-container inventory-page sales-dashboard">
       <button className="login-back" onClick={props.onBack}>
         <ArrowLeft size={18} aria-hidden="true" /> Back to store
       </button>
@@ -67,6 +68,7 @@ export default function SalesDashboard(props) {
           <button className="primary-button" onClick={() => setPrices(true)}>
             Manage prices <ArrowRight size={16} aria-hidden="true" />
           </button>
+          <SalesInvoices userId={state.userId} onSignIn={props.onSignIn} />
         </> : <p role="status">Loading catalog summary…</p>}
     </main>
   );

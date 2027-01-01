@@ -113,3 +113,109 @@ for (const width of [1280, 390]) {
     }
   });
 }
+
+for (const width of [1280, 390]) {
+  test(`sales manager prints and downloads only the selected invoice at ${width}px`, async ({ page, request }) => {
+    const file = process.env.E2E_DB_FILE;
+    expect(dirname(file)).toBe(tmpdir());
+    expect(basename(file)).toMatch(/^orbit-e2e-[a-f0-9-]+\.sqlite$/);
+    const db = createDatabase(file);
+    const customer = demoCustomer();
+    let sales, manager;
+    try {
+      await registerCustomer(db, validateRegistration(customer), { rounds: FAST_ROUNDS });
+      sales = await createStaff(db, ROLES.SALES_MANAGER, `sales-invoices-${width}@example.test`);
+      manager = await createStaff(db, ROLES.PRODUCT_MANAGER, `sales-stock-${width}@example.test`);
+    } finally {
+      db.close();
+    }
+
+    await login(request, customer);
+    await login(page.request, { ...manager, password: STAFF_PASSWORD });
+    const products = [];
+    for (const model of ["Radio", "Speaker"]) {
+      const created = await page.request.post("/api/products", { data: {
+        name: `Archive ${model} ${width}`, serialNumber: `SALES-${model}-${width}`, categorySlug: "audio",
+        brand: "Orbit", model, description: "Historical purchase", stock: 5, priceCents: 1299,
+        warrantyMonths: 12, warrantyStatus: "Active", distributor: "Test Distribution"
+      } });
+      expect(created.status()).toBe(201);
+      products.push((await created.json()).product);
+    }
+    const orders = [];
+    for (const billing of [undefined, {
+      type: "corporate", name: "Example Sound Ltd.", taxOffice: "Example", taxId: "1234567890"
+    }]) {
+      for (const product of products) {
+        expect((await request.put(`/api/cart/items/${product.id}`, { data: { quantity: 1 } })).ok()).toBe(true);
+      }
+      const paid = await pay(request, undefined, billing);
+      expect(paid.status()).toBe(201);
+      orders.push({ id: (await paid.json()).order.id, billing });
+    }
+    for (const product of products) {
+      expect((await page.request.delete(`/api/products/${product.id}`)).ok()).toBe(true);
+    }
+    await page.request.post("/api/auth/logout");
+    await login(page.request, { ...sales, password: STAFF_PASSWORD });
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(() => {
+      window.printCalls = 0;
+      window.print = () => { window.printCalls++; };
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Sales dashboard" }).click();
+    const input = page.getByLabel("Order ID", { exact: true });
+    for (const { id, billing } of orders) {
+      const path = `/api/orders/${id}/invoice`;
+      const { invoice } = await (await request.get(path)).json();
+      await input.fill(String(id));
+      await expect(page.locator(".formal-invoice")).toHaveCount(0);
+      await input.press("Enter");
+      const sheet = page.locator(".formal-invoice");
+      await expect(sheet).toContainText(invoice.number);
+      await expect(sheet).toContainText(billing ? "Corporate invoice" : "Individual invoice");
+      await expect(sheet).toContainText(billing?.name ?? customer.name);
+      await expect(sheet).toContainText("$25.98");
+      await expect(sheet).toContainText("VAT");
+      await expect(sheet.locator("tbody tr")).toHaveCount(2);
+      expect(await sheet.locator(".formal-invoice-table").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      for (const product of products) await expect(sheet).toContainText(product.name);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Download PDF invoice" }).click();
+      const pdf = await download;
+      expect(pdf.suggestedFilename()).toBe(invoice.number + ".pdf");
+      expect((await readFile(await pdf.path())).equals(await (await request.get(path + ".pdf")).body())).toBe(true);
+
+      await page.getByRole("button", { name: "Print invoice" }).press("Enter");
+      expect(await page.evaluate(() => window.printCalls)).toBe(billing ? 2 : 1);
+      await page.emulateMedia({ media: "print" });
+      await expect(sheet).toBeVisible();
+      expect(await page.locator("body").innerText()).toBe(await sheet.innerText());
+      await expect(page.locator("button:visible, input:visible")).toHaveCount(0);
+      const preview = await page.pdf({ preferCSSPageSize: true });
+      expect(preview.subarray(0, 5).toString()).toBe("%PDF-");
+      const pages = [...preview.toString("latin1").matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+      expect(pages).toHaveLength(1);
+      // A4 page dimensions in PDF points, allowing for Chromium rounding.
+      expect(Math.abs(Number(pages[0][1]) - 595)).toBeLessThan(2);
+      expect(Math.abs(Number(pages[0][2]) - 842)).toBeLessThan(2);
+      await page.emulateMedia({ media: "screen" });
+    }
+    // The isolated suite shares one FIFO outbox. Leave no pending mail from these
+    // fixtures for the later SMTP checkout scenario to process.
+    const outbox = createDatabase(file);
+    try {
+      const discard = outbox.prepare("DELETE FROM invoice_email_jobs WHERE order_id = ? AND status = 'pending'");
+      for (const { id } of orders) discard.run(id);
+    } finally {
+      outbox.close();
+    }
+    await page.request.post("/api/auth/logout");
+    await login(page.request, customer);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.locator(".sales-invoices, .formal-invoice")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sales dashboard" })).toHaveCount(0);
+  });
+}
