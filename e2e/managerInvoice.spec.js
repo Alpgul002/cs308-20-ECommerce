@@ -203,6 +203,9 @@ for (const width of [1280, 390]) {
       expect(Math.abs(Number(pages[0][2]) - 842)).toBeLessThan(2);
       await page.emulateMedia({ media: "screen" });
     }
+    await expect(page.locator(".invoice-list")).toHaveCount(0);
+    await checkProposedListing(page, request, orders, width);
+
     // The isolated suite shares one FIFO outbox. Leave no pending mail from these
     // fixtures for the later SMTP checkout scenario to process.
     const outbox = createDatabase(file);
@@ -218,4 +221,54 @@ for (const width of [1280, 390]) {
     await expect(page.locator(".sales-invoices, .formal-invoice")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Sales dashboard" })).toHaveCount(0);
   });
+}
+
+// Only the collection is mocked. Use real purchases, authorization and invoice details.
+async function checkProposedListing(page, buyer, orders, width) {
+  const invoices = await Promise.all(orders.map(async ({ id }, index) => {
+    const { invoice } = await (await buyer.get(`/api/orders/${id}/invoice`)).json();
+    return {
+      orderId: id, number: invoice.number, customerName: invoice.buyer.name,
+      purchasedAt: index ? "2026-12-02T23:59:59Z" : "2026-12-01T00:00:00Z",
+      totalCents: invoice.totalCents, currency: invoice.currency
+    };
+  }));
+  await page.route("**/src/invoiceListing.js*", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("invoiceListingEnabled = false", "invoiceListingEnabled = true");
+    await route.fulfill({ response, body });
+  });
+  await page.route("**/api/invoices**", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const start = query.get("startDate");
+    const end = query.get("endDate");
+    return route.fulfill({ json: { invoices: invoices.filter(({ purchasedAt }) => {
+      const day = purchasedAt.slice(0, 10);
+      return (!start || day >= start) && (!end || day <= end);
+    }) } });
+  });
+  await page.reload();
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Sales dashboard").click();
+  const rows = page.locator(".invoice-summary");
+  await page.getByLabel("Start date").fill("2026-12-02");
+  await page.getByLabel("End date").fill("2026-12-01");
+  await expect(button("List invoices")).toBeDisabled();
+  await page.getByLabel("End date").fill("2026-12-02");
+  await button("List invoices").press("Enter");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(invoices[1].customerName);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  await button(`View invoice ${invoices[1].number}`).click();
+  await expect(page.locator(".formal-invoice")).toContainText(invoices[1].number);
+  await button("Print invoice").click();
+  expect(await page.evaluate(() => window.printCalls)).toBe(1);
+  await page.emulateMedia({ media: "print" });
+  await expect(rows).toBeHidden();
+  await expect(page.locator(".formal-invoice")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+  await button("Clear dates").click();
+  await expect(page.locator(".formal-invoice")).toHaveCount(0);
+  await button("List invoices").click();
+  await expect(rows).toHaveCount(2);
 }

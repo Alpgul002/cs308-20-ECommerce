@@ -44,7 +44,7 @@
     padding: 0;
   }
   .sales-dashboard:has(.formal-invoice) > :not(.sales-invoices),
-  .sales-invoices:has(.formal-invoice) > :not(.invoice-access),
+  .sales-invoices:has(.formal-invoice) > :not(.selected-invoice),
   .sales-invoices .invoice-access:has(.formal-invoice) > :not(section) { display: none; }
   .sales-dashboard:has(.formal-invoice) :is(.sales-invoices, .invoice-access, .invoice-access section, .formal-invoice) {
     margin: 0;
@@ -61,4 +61,26 @@
   .sales-invoices .formal-invoice-table th:first-child { width: 32%; }
   .sales-invoices .formal-invoice-totals { margin-left: auto; }
   .sales-invoices :is(tr, .formal-invoice-head, .formal-invoice-parties, .formal-invoice-totals) { break-inside: avoid; }
+}
+
+.invoice-list { margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.invoice-list h3 { font-size: 16px; margin-bottom: 12px; }
+.invoice-list label { flex: 1 1 165px; }
+.invoice-list input { min-width: 0; background: white; color: var(--ink); }
+.invoice-summary {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr auto auto;
+  gap: 14px;
+  align-items: center;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.invoice-summary time { color: var(--muted); }
+@media (max-width: 680px) {
+  .invoice-summary { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .invoice-summary .outline-button { padding-inline: 6px; white-space: normal; }
 }

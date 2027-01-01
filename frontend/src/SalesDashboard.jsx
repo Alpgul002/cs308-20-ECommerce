@@ -68,7 +68,7 @@ export default function SalesDashboard(props) {
           <button className="primary-button" onClick={() => setPrices(true)}>
             Manage prices <ArrowRight size={16} aria-hidden="true" />
           </button>
-          <SalesInvoices userId={state.userId} onSignIn={props.onSignIn} />
+          <SalesInvoices key={state.userId} userId={state.userId} onSignIn={props.onSignIn} />
         </> : <p role="status">Loading catalog summary…</p>}
     </main>
   );
