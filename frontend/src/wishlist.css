@@ -1,0 +1,22 @@
+.product-card:has(.wishlist-heart) { position: relative; }
+.wishlist-heart {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  box-shadow: 0 3px 10px #251d4012;
+}
+.product-card > .wishlist-heart { position: absolute; top: 20px; right: 20px; z-index: 3; }
+.wishlist-heart:hover:not(:disabled), .wishlist-heart[aria-pressed="true"] { color: var(--purple); background: #f2efff; }
+.wishlist-heart:disabled { opacity: .65; }
+.wishlist-page { padding-block: 28px 80px; }
+.wishlist-page h1 { font-size: clamp(32px, 4vw, 44px); letter-spacing: -.045em; }
+.wishlist-page .empty-results svg { color: var(--purple); }
+.wishlist-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .product-card > .wishlist-heart { top: 12px; right: 12px; width: 36px; height: 36px; }
+}

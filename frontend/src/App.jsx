@@ -5,6 +5,7 @@ import {
   SlidersHorizontal, Sparkles, Trash2, Truck, UserRound, X
 } from "lucide-react";
 import { DEFAULT_FILTERS, productQuery, useRemote, useStoreLocation } from "./storefront.js";
+import { useWishlist, WishlistHeart, WishlistNotice, WishlistPage } from "./Wishlist.jsx";
 import ProductArt from "./ProductArt.jsx";
 import ConnectedProductPage from "./ConnectedProductPage.jsx";
 import Scrum12Scope from "./Scrum12Scope.jsx";
@@ -49,7 +50,7 @@ function workspaceScreen(role, page) {
   return workspaces.get(role)?.entries.find(({ id }) => id === page)?.Screen;
 }
 
-function RoleNavigation({ role, onOpen, onOrders }) {
+function RoleNavigation({ role, onOpen, onOrders, wishlist }) {
   const workspace = workspaces.get(role);
   if (!workspace && role !== "customer") return null;
   return (
@@ -63,7 +64,10 @@ function RoleNavigation({ role, onOpen, onOrders }) {
           )}
         </>
       ) : (
-        <button type="button" className="login-trigger" onClick={onOrders}>My orders</button>
+        <>
+          <button type="button" className="login-trigger" onClick={onOrders}>My orders</button>
+          {wishlist && <button type="button" className="login-trigger" onClick={wishlist.show}>My wishlist</button>}
+        </>
       )}
     </nav>
   );
@@ -132,7 +136,7 @@ function SectionTitle({ eyebrow, title, children }) {
   );
 }
 
-function ProductCard({ product, onAdd, onDetails, cartBusy }) {
+function ProductCard({ product, onAdd, onDetails, cartBusy, wishlist }) {
   const soldOut = product.stock === 0;
   return (
     <article className="product-card">
@@ -143,6 +147,7 @@ function ProductCard({ product, onAdd, onDetails, cartBusy }) {
           {soldOut ? "Sold out" : product.stock === 1 ? "Last 1 unit" : `${product.stock} in stock`}
         </span>
       </button>
+      <WishlistHeart product={product} wishlist={wishlist} />
       <div className="product-card-body">
         <p className="product-category">{product.brand} · {product.categoryName}</p>
         <button className="product-name" onClick={() => onDetails(product)}>{product.name}</button>
@@ -602,6 +607,7 @@ function Shop({ onAccount, startSignIn }) {
     }
   }
 
+  const wishlist = useWishlist(user, () => setAuthScreen("sign-in"), recoverSession);
   const cartMergeNotice = <CartMergeNotice adjustments={cartAdjustments}
     onDismiss={() => setCartAdjustments([])} />;
   const featured = products.find((product) => product.id === "p-101") || products[0];
@@ -726,6 +732,7 @@ function Shop({ onAccount, startSignIn }) {
       {cartMergeNotice}
       <ConnectedProductPage
         key={details}
+        wishlist={wishlist}
         productId={details}
         onLoaded={rememberProduct}
         user={user}
@@ -763,12 +770,20 @@ function Shop({ onAccount, startSignIn }) {
             </button>
           </div>
         </div>
-        <RoleNavigation role={user?.role} onOpen={setManagerPage} onOrders={() => setProfileOpen("orders")} />
+        <RoleNavigation wishlist={wishlist} role={user?.role} onOpen={setManagerPage} onOrders={() => setProfileOpen("orders")} />
       </header>
 
-      <main id="top">
+      {wishlist?.open ? (
+        <WishlistPage wishlist={wishlist}>
+          {wishlist.data?.products.map((product) => (
+            <ProductCard key={product.id} product={product} wishlist={wishlist} onDetails={setDetails}
+              onAdd={handleAdd} cartBusy={cartBusy} />
+          ))}
+        </WishlistPage>
+      ) : <main id="top">
         {!cartOpen && cartMergeNotice}
         <div className="page-container">
+          <WishlistNotice wishlist={wishlist} />
           <Scrum12Scope section="home" />
           <section className="hero" aria-labelledby="hero-title">
             <div className="hero-text">
@@ -852,7 +867,7 @@ function Shop({ onAccount, startSignIn }) {
             ) : visibleProducts.length ? (
               <div className="product-grid">
                 {visibleProducts.map((product) =>
-                  <ProductCard key={product.id} product={product} onDetails={setDetails} onAdd={handleAdd} cartBusy={cartBusy} />
+                  <ProductCard key={product.id} product={product} wishlist={wishlist} onDetails={setDetails} onAdd={handleAdd} cartBusy={cartBusy} />
                 )}
               </div>
             ) : (
@@ -869,7 +884,7 @@ function Shop({ onAccount, startSignIn }) {
             <button className="banner-button" onClick={() => setCartOpen(true)}>View your bag <ArrowRight size={19} /></button>
           </section>
         </div>
-      </main>
+      </main>}
       <footer className="site-footer">
         <div className="page-container footer-inner">
           <span className="footer-logo">orbit<span>.</span> <small>STORE</small></span>
