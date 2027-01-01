@@ -98,7 +98,11 @@ it("counts products rather than units and opens the existing pricing workspace",
   await act(async () => root.render(<App />));
   const original = fetch;
   vi.stubGlobal("fetch", (url, options) => url === "/api/products?sort=name"
-    ? Response.json({ products: [{ stock: 7 }, { stock: 0 }, { stock: 1 }] })
+    ? Response.json({ products: [
+      { id: "p-101", name: "Desk Lamp", priceCents: 3499, stock: 7 },
+      { id: "p-102", name: "Pocket Speaker", priceCents: 7999, stock: 0 },
+      { id: "p-103", name: "Wireless Earbuds", priceCents: 8999, stock: 1 }
+    ] })
     : original(url, options));
   await click("Sales dashboard");
   expect([...host.querySelectorAll(".sales-summary dd")].map((node) => node.textContent)).toEqual(["3", "2", "1"]);
