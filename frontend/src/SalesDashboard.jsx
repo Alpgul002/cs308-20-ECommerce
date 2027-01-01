@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { fetchJson } from "./api.js";
 import PriceManagementPage from "./PriceManagementPage.jsx";
+import DiscountManagement from "./DiscountManagement.jsx";
 import SalesInvoices from "./SalesInvoices.jsx";
 import "./inventory.css";
 
@@ -18,6 +19,7 @@ function CatalogSummary({ products }) {
 
 export default function SalesDashboard(props) {
   const [prices, setPrices] = useState(false);
+  const [applied, setApplied] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({});
   const heading = useRef(null);
@@ -68,6 +70,14 @@ export default function SalesDashboard(props) {
           <button className="primary-button" onClick={() => setPrices(true)}>
             Manage prices <ArrowRight size={16} aria-hidden="true" />
           </button>
+          {applied && <p role="status">Discount applied. Prices refreshed.</p>}
+          <DiscountManagement products={state.products} onAccessError={(error) => setState({ error })}
+            onRefresh={(confirmed) => {
+              setApplied(confirmed);
+              setState({});
+              setAttempt((value) => value + 1);
+              props.onCatalogChange?.();
+            }} />
           <SalesInvoices key={state.userId} userId={state.userId} onSignIn={props.onSignIn} />
         </> : <p role="status">Loading catalog summary…</p>}
     </main>

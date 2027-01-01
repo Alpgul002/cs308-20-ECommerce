@@ -296,3 +296,34 @@ for (const width of [1280, 390]) {
     await noOverflow(page);
   });
 }
+
+for (const width of [1280, 390]) {
+  test(`sales discount preview uses catalog prices without writes at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await staffLogin(page.request, ROLES.SALES_MANAGER, `discount-${width}`);
+    const { products } = await (await page.request.get("/api/products?sort=name")).json();
+    const writes = [];
+    page.on("request", (req) => {
+      if (/\/api\/(discounts|products)/.test(req.url()) && req.method() !== "GET") writes.push(req.method());
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Sales dashboard" }).click();
+    const panel = page.locator(".discount-panel");
+    await panel.locator("summary").press("Enter");
+    await expect(panel.locator("li")).toHaveCount(products.length);
+    const rate = panel.getByLabel("Discount percentage");
+    await rate.fill("100");
+    await expect(panel.getByRole("alert")).toBeVisible();
+    await rate.fill("25");
+    const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+    for (const product of products.slice(0, 2)) {
+      const row = panel.locator("li").filter({ hasText: product.name });
+      await row.getByRole("checkbox").press("Space");
+      await expect(row).toContainText("Current " + usd.format(product.priceCents / 100));
+      await expect(row).toContainText("Preview " + usd.format(Math.round(product.priceCents * 0.75) / 100));
+    }
+    await expect(panel.getByRole("button", { name: "Apply discount" })).toBeDisabled();
+    await noOverflow(page);
+    expect(writes).toEqual([]);
+  });
+}
