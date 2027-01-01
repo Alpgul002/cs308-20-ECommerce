@@ -374,3 +374,37 @@ for (const width of [1280, 390]) {
     await noOverflow(page);
   });
 }
+
+for (const width of [1280, 390]) {
+  test(`mock manager returns and receipt confirmation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await staffLogin(page.request, ROLES.SALES_MANAGER, `returns-${width}`);
+    const open = async () => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Sales dashboard" }).click();
+    };
+    const panel = page.locator(".sales-returns");
+    await open();
+    await expect(panel).toContainText("not available yet");
+    await expect(panel.locator("button")).toHaveCount(0);
+    await page.route("**/src/returnManagement.js*", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace("returnManagementEnabled = false", "returnManagementEnabled = true");
+      await route.fulfill({ response, body });
+    });
+    await page.route("**/api/sales/returns", (route) => route.fulfill({ json: { requests: [{
+      id: 42, orderId: 15, productId: "test", name: "Orbit headphones", customerName: "Test Buyer",
+      purchasedAt: "2026-12-24T12:00:00Z", quantity: 2, unitPriceCents: 1499, currency: "USD",
+      status: "approved", allowedActions: ["refund"]
+    }] } }));
+    await open();
+    await panel.getByText("View returns").press("Enter");
+    await panel.getByLabel("Return status").selectOption("approved");
+    await expect(panel).toContainText("$29.98");
+    const refund = panel.getByRole("button", { name: "Issue refund" });
+    await expect(refund).toBeDisabled();
+    await panel.getByRole("checkbox").press("Space");
+    await expect(refund).toBeEnabled();
+    await noOverflow(page);
+  });
+}

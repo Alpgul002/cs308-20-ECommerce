@@ -5,6 +5,8 @@ import PriceManagementPage from "./PriceManagementPage.jsx";
 import { financialReportsEnabled } from "./financialReports.js";
 import FinancialReport from "./FinancialReport.jsx";
 import DiscountManagement from "./DiscountManagement.jsx";
+import ReturnManagement from "./ReturnManagement.jsx";
+import { returnManagementEnabled } from "./returnManagement.js";
 import SalesInvoices from "./SalesInvoices.jsx";
 import "./inventory.css";
 
@@ -82,7 +84,8 @@ export default function SalesDashboard(props) {
             }} />
           <FinancialReport key={`report-${state.userId}`} userId={state.userId} onAccessError={(error) => setState({ error })} />
           <SalesInvoices key={state.userId} userId={state.userId} onSignIn={props.onSignIn}
-            onAccessError={financialReportsEnabled ? (error) => setState({ error }) : undefined} />
+            onAccessError={financialReportsEnabled || returnManagementEnabled ? (error) => setState({ error }) : undefined} />
+          <ReturnManagement key={`returns-${state.userId}`} userId={state.userId} onAccessError={(error) => setState({ error })} />
         </> : <p role="status">Loading catalog summary…</p>}
     </main>
   );
