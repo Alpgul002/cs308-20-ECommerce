@@ -89,7 +89,7 @@ function InvoiceDetails({ invoice }) {
   );
 }
 
-function invoiceError(error, pdf) {
+export function invoiceError(error, pdf) {
   switch (error.status) {
     case 401: return "Your session expired. Sign in again to access this invoice.";
     case 403: return "You do not have permission to access this invoice.";
@@ -101,11 +101,11 @@ function invoiceError(error, pdf) {
   }
 }
 
-export default function InvoiceActions({ orderId, onSignIn, onAccessError }) {
+export default function InvoiceActions({ orderId, onSignIn, onAccessError, selectedInvoice }) {
   const sectionId = useId();
   const viewRequest = useRef(null);
   const pdfRequest = useRef(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(selectedInvoice));
   const [view, setView] = useState(null);
   const [pdf, setPdf] = useState(null);
   const expired = view?.status === 401 || pdf?.status === 401;
@@ -169,10 +169,12 @@ export default function InvoiceActions({ orderId, onSignIn, onAccessError }) {
   return (
     <div className="invoice-access">
       <div className="invoice-actions">
-        <button type="button" className="outline-button" onClick={toggleInvoice}
+        {selectedInvoice ? (
+          <button type="button" className="outline-button" onClick={() => window.print()}>Print invoice</button>
+        ) : <button type="button" className="outline-button" onClick={toggleInvoice}
           aria-expanded={open} aria-controls={sectionId} disabled={expired}>
           {open ? "Hide invoice" : "View invoice"}
-        </button>
+        </button>}
         <button type="button" className="outline-button" disabled={pdf?.loading || expired} onClick={requestPdf}>
           {pdf?.loading ? "Preparing PDF…" : "Download PDF invoice"}
         </button>
@@ -196,7 +198,7 @@ export default function InvoiceActions({ orderId, onSignIn, onAccessError }) {
           </>
         )}
         {view?.invoice === null && <p role="status">This invoice is unavailable.</p>}
-        {!expired && view?.invoice && <InvoiceDetails invoice={view.invoice} />}
+        {!expired && (selectedInvoice || view?.invoice) && <InvoiceDetails invoice={selectedInvoice ?? view.invoice} />}
       </section>
     </div>
   );

@@ -1,0 +1,64 @@
+.sales-invoices {
+  margin-top: 28px;
+  padding: clamp(16px, 3vw, 26px);
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.sales-invoices h2 { margin: 0 0 18px; font-size: 22px; letter-spacing: -.03em; }
+.invoice-lookup { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.invoice-lookup label { flex: 0 1 300px; min-width: 0; font-weight: 700; font-size: 14px; }
+.invoice-lookup input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 16px;
+}
+.sales-invoices [role="alert"] { color: #992d30; }
+.sales-invoices .formal-invoice { grid-template-columns: minmax(0, 1fr); }
+
+@media screen and (max-width: 560px) {
+  .sales-invoices .formal-invoice { padding: 12px; }
+  .sales-invoices .formal-invoice-table table { table-layout: fixed; }
+  .sales-invoices .formal-invoice-table :is(td, th) {
+    padding: 8px 2px;
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sales-invoices .formal-invoice-table th:first-child { width: 29%; }
+  .sales-invoices .formal-invoice-table th:nth-child(4):not(:last-child) { width: 12%; }
+}
+
+@media print {
+  html:has(.sales-invoices .formal-invoice) { background: white; }
+  @page salesInvoice { size: A4 portrait; margin: 15mm; }
+  .sales-dashboard:has(.formal-invoice) {
+    page: salesInvoice;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .sales-dashboard:has(.formal-invoice) > :not(.sales-invoices),
+  .sales-invoices:has(.formal-invoice) > :not(.invoice-access),
+  .sales-invoices .invoice-access:has(.formal-invoice) > :not(section) { display: none; }
+  .sales-dashboard:has(.formal-invoice) :is(.sales-invoices, .invoice-access, .invoice-access section, .formal-invoice) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: black;
+    box-shadow: none;
+  }
+  .sales-invoices .formal-invoice { display: block; }
+  .sales-invoices .formal-invoice > * { margin-block: 0 5mm; }
+  .sales-invoices .formal-invoice-table { overflow: visible; }
+  .sales-invoices .formal-invoice-table table { table-layout: fixed; }
+  .sales-invoices .formal-invoice-table :is(td, th) { white-space: normal; overflow-wrap: anywhere; }
+  .sales-invoices .formal-invoice-table th:first-child { width: 32%; }
+  .sales-invoices .formal-invoice-totals { margin-left: auto; }
+  .sales-invoices :is(tr, .formal-invoice-head, .formal-invoice-parties, .formal-invoice-totals) { break-inside: avoid; }
+}
