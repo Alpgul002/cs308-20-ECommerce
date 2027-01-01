@@ -115,3 +115,25 @@
 }
 .sales-summary dt { font-size: 14px; font-weight: 700; }
 .sales-summary dd { margin: 8px 0 0; color: #674be3; font-size: 32px; font-weight: 800; }
+
+.category-management {
+  margin-bottom: 18px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: white;
+}
+.category-management summary { cursor: pointer; font-weight: 700; }
+.category-management form, .category-management li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.category-management form { margin: 16px 0; align-items: end; }
+.category-management label { flex: 1 1 220px; min-width: 0; font-size: 14px; font-weight: 700; }
+.category-management input { display: block; width: 100%; padding: 12px; margin-top: 6px; border: 1px solid var(--border); border-radius: 10px; }
+.category-management ul { list-style: none; margin: 0; padding: 0; }
+.category-management li { justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.category-management :disabled { opacity: .55; }
+.category-management [role="alert"] { color: #992d30; }

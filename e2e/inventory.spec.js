@@ -32,6 +32,17 @@ for (const width of [1280, 390]) {
     const search = page.getByRole("searchbox");
     await page.keyboard.press("Tab");
     await expect(search).toBeFocused();
+    const { categories } = await (await page.request.get("/api/categories")).json();
+    const panel = page.locator(".category-management");
+    await panel.locator("summary").press("Enter");
+    await expect(panel.getByRole("button", { name: "Create category" })).toBeDisabled();
+    await expect(panel.locator("li")).toHaveCount(categories.length);
+    for (const category of categories) {
+      await expect(panel.getByRole("button", { name: `Remove category ${category.name}`, exact: true })).toBeDisabled();
+      await expect(panel.locator("li").filter({ hasText: category.name })).toContainText(`${category.productCount} active`);
+    }
+    await noOverflow();
+    await panel.locator("summary").press("Enter");
     await search.fill(soldOut.id.toUpperCase());
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText(soldOut.name);
