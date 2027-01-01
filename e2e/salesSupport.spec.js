@@ -327,3 +327,50 @@ for (const width of [1280, 390]) {
     expect(writes).toEqual([]);
   });
 }
+
+for (const width of [1280, 390]) {
+  test(`mock financial charts and accessible daily values at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await staffLogin(page.request, ROLES.SALES_MANAGER, `reports-${width}`);
+    const open = async () => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Sales dashboard" }).click();
+      await page.locator(".financial-report summary").first().press("Enter");
+    };
+    await open();
+    const panel = page.locator(".financial-report");
+    await expect(panel).toContainText("not available yet");
+    await expect(panel.locator("input, svg, dd")).toHaveCount(0);
+
+    // Enable only this isolated page until a Sales Manager reporting API exists.
+    await page.route("**/src/financialReports.js*", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace("financialReportsEnabled = false", "financialReportsEnabled = true");
+      await route.fulfill({ response, body });
+    });
+    await page.route("**/api/reports/financial?*", (route) => route.fulfill({ json: {
+      totals: { revenueCents: 12000, costCents: 8000, profitCents: 4000 },
+      days: [
+        { date: "2026-12-01", revenueCents: 10000, costCents: 4000, profitCents: 6000 },
+        { date: "2026-12-02", revenueCents: 2000, costCents: 4000, profitCents: -2000 },
+        { date: "2026-12-03", revenueCents: 0, costCents: 0, profitCents: 0 }
+      ]
+    } }));
+    await open();
+    await panel.getByLabel("Start date (UTC)").fill("2026-12-01");
+    await panel.getByLabel("End date (UTC)").fill("2026-12-03");
+    await panel.getByRole("button", { name: "Run report" }).click();
+    await expect(panel.locator("dd")).toHaveText(["$120.00", "$80.00", "$40.00"]);
+    await expect(panel.locator("svg rect")).toHaveCount(6);
+    const profit = panel.getByRole("slider", { name: /profit/ });
+    await profit.hover();
+    await expect(panel.getByRole("tooltip")).toHaveText("2026-12-02 · -$20.00");
+    await profit.press("End");
+    await expect(panel.getByRole("tooltip")).toContainText("$0.00");
+    await profit.press("Home");
+    await expect(panel.getByRole("tooltip")).toContainText("$60.00");
+    await panel.getByText("Daily figures").click();
+    await expect(panel.getByRole("table")).toContainText("-$20.00");
+    await noOverflow(page);
+  });
+}

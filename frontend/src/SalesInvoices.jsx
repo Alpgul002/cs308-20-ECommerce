@@ -6,7 +6,7 @@ import InvoiceList from "./InvoiceList.jsx";
 import { invoiceListingEnabled, listInvoices } from "./invoiceListing.js";
 import "./salesInvoices.css";
 
-export default function SalesInvoices({ userId, onSignIn }) {
+export default function SalesInvoices({ userId, onSignIn, onAccessError }) {
   const [value, setValue] = useState("");
   const [result, setResult] = useState({});
   const [listing, setListing] = useState({});
@@ -26,6 +26,7 @@ export default function SalesInvoices({ userId, onSignIn }) {
   }
 
   function deny(status) {
+    onAccessError?.(status);
     clear();
     setResult({ status });
   }

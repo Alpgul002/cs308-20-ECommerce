@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { fetchJson } from "./api.js";
 import PriceManagementPage from "./PriceManagementPage.jsx";
+import { financialReportsEnabled } from "./financialReports.js";
+import FinancialReport from "./FinancialReport.jsx";
 import DiscountManagement from "./DiscountManagement.jsx";
 import SalesInvoices from "./SalesInvoices.jsx";
 import "./inventory.css";
@@ -78,7 +80,9 @@ export default function SalesDashboard(props) {
               setAttempt((value) => value + 1);
               props.onCatalogChange?.();
             }} />
-          <SalesInvoices key={state.userId} userId={state.userId} onSignIn={props.onSignIn} />
+          <FinancialReport key={`report-${state.userId}`} userId={state.userId} onAccessError={(error) => setState({ error })} />
+          <SalesInvoices key={state.userId} userId={state.userId} onSignIn={props.onSignIn}
+            onAccessError={financialReportsEnabled ? (error) => setState({ error }) : undefined} />
         </> : <p role="status">Loading catalog summary…</p>}
     </main>
   );
