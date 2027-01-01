@@ -11,8 +11,12 @@ export async function loadOrderHistory(signal) {
     currency,
     hasInvoice: payment?.status === "completed",
     refunded: payment?.status === "refunded",
-    items: items.map(({ productId, name, quantity, lineTotalCents }) => ({
-      productId, name, quantity, lineTotalCents
+    items: items.map(({ productId, name, quantity, lineTotalCents, returnInfo }) => ({
+      productId, name, quantity, lineTotalCents,
+      ...(returnInfo && { returnInfo: {
+        eligibleQuantity: returnInfo.eligibleQuantity,
+        requests: returnInfo.requests?.map(({ status, quantity }) => ({ status, quantity }))
+      } })
     }))
   }));
 }
