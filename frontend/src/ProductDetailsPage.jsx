@@ -4,11 +4,12 @@ import {
     CheckCircle2,
     ShoppingBag
   } from "lucide-react";
+  import { WishlistHeart, WishlistNotice } from "./Wishlist.jsx";
   import ProductArt from "./ProductArt.jsx";
   import ProductFeedback from "./ProductFeedback.jsx";
   import { formatPrice } from "./cart.js";
   
-  export default function ProductDetailsPage({ product, user, onBack, onAdd, onSignIn, cartBusy }) {
+  export default function ProductDetailsPage({ product, user, onBack, onAdd, onSignIn, cartBusy, wishlist }) {
     const soldOut = product.stock === 0;
   
     return (
@@ -17,7 +18,10 @@ import {
           <div className="product-page-toolbar"><button type="button" className="product-page-back" onClick={onBack}>
             <ArrowLeft size={18} />
             Back to products
-          </button></div>
+          </button>
+            <WishlistHeart product={product} wishlist={wishlist} />
+          </div>
+          <WishlistNotice wishlist={wishlist} />
   
           <section className="product-page-card">
             <ProductArt product={product} variant="detail" />
