@@ -4,6 +4,7 @@ import { fetchJson } from "./api.js";
 import { formatPrice } from "./cart.js";
 import ProductArt from "./ProductArt.jsx";
 import "./inventory.css";
+import CategoryManagement from "./CategoryManagement.jsx";
 import ProductChangeDialog from "./ProductChangeDialog.jsx";
 import ProductRemovalDialog from "./ProductRemovalDialog.jsx";
 import ProductCreationForm from "./ProductCreationForm.jsx";
@@ -59,10 +60,13 @@ function InventoryTable({ products, actions, disabled }) {
   );
 }
 
-function InventoryList({ products, categories, initialSearch, actions, disabled, children }) {
+function InventoryList({ products, categories, initialSearch, actions, disabled, categoryPanel, children }) {
   const [search, setSearch] = useState(initialSearch);
   const [category, setCategory] = useState("");
   const [availability, setAvailability] = useState("");
+  useEffect(() => {
+    if (category && !categories.some((item) => item.slug === category)) setCategory("");
+  }, [category, categories]);
   const query = search.trim().toLowerCase();
   // The catalog returns all active products. Server search omits IDs.
   const matches = products.filter((product) =>
@@ -71,7 +75,7 @@ function InventoryList({ products, categories, initialSearch, actions, disabled,
     (!availability || (product.stock > 0) === (availability === "in"))
   );
 
-  if (!products.length) return <>{children}<p role="status">No products in inventory yet.</p></>;
+  if (!products.length) return <>{children}{categoryPanel}<p role="status">No products in inventory yet.</p></>;
   return (
     <>
       <div className="inventory-filters" role="search" aria-label="Filter inventory">
@@ -100,6 +104,7 @@ function InventoryList({ products, categories, initialSearch, actions, disabled,
         </p>
         {children}
       </div>
+      {categoryPanel}
       {matches.length > 0 && <InventoryTable products={matches} actions={actions} disabled={disabled} />}
     </>
   );
@@ -236,7 +241,11 @@ export default function InventoryPage({ mode = "inventory", onBack, onSignIn, on
               </button>
             </div>
           ) : <InventoryList products={state.products} categories={state.categories} initialSearch={result?.createdId ?? ""}
-            actions={actions} disabled={state.refreshing}>
+            actions={actions} disabled={state.refreshing}
+            categoryPanel={mode === "inventory" && !form && (
+              <CategoryManagement categories={state.categories} products={state.products} refreshing={state.refreshing}
+                onChanged={(text) => finishChange({ text }, (products) => products)} onAccessError={failAccess} />
+            )}>
             {mode === "inventory" && <button type="button" className="primary-button" ref={addButton}
               disabled={state.refreshing || !state.categories.length} onClick={() => setForm({})}>Add product</button>}
           </InventoryList>}
