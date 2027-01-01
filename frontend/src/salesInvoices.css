@@ -43,7 +43,7 @@
     margin: 0;
     padding: 0;
   }
-  .sales-dashboard:has(.formal-invoice) > :not(.sales-invoices),
+  .sales-dashboard:has(.formal-invoice) > :not(.sales-invoices:has(.formal-invoice)),
   .sales-invoices:has(.formal-invoice) > :not(.selected-invoice),
   .sales-invoices .invoice-access:has(.formal-invoice) > :not(section) { display: none; }
   .sales-dashboard:has(.formal-invoice) :is(.sales-invoices, .invoice-access, .invoice-access section, .formal-invoice) {
