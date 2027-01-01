@@ -81,6 +81,19 @@ for (const width of [1280, 390]) {
         await expect(history.locator(".order-delivery-status strong")).toHaveText(label);
         await expect(history).toContainText(products[0].name);
         const feedback = await (await buyer.request.get(`/api/products/${products[1].id}/feedback`)).json();
+        const preview = history.locator(".return-request");
+        if (label === "Delivered") {
+          await preview.locator("summary").press("Enter");
+          const boxes = preview.getByRole("checkbox");
+          await boxes.nth(0).press("Space");
+          await boxes.nth(1).press("Space");
+          await preview.getByLabel(`Return quantity for ${products[1].name}`).fill("2");
+          await expect(preview).toContainText("$23.34");
+          await expect(preview.getByRole("button", { name: "Submit return" })).toBeDisabled();
+          expect(await buyer.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        } else {
+          await expect(preview).toHaveCount(0);
+        }
         expect(feedback.canRate).toBe(label === "Delivered");
         expect(feedback.canReview).toBe(label === "Delivered");
       }
